@@ -40,6 +40,8 @@ Here, `mask` is the DataArray loaded from your model data; for example, `bathyme
 
 ## Usage
 
+For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).
+
 Start with your existing `fieldset` and `pset`, and add the mask as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
 
 ### RK2
