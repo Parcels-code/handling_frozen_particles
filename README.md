@@ -6,16 +6,17 @@ Several Copernicus Marine products provide velocity fields on three-dimensional 
 Particles whose integration-step endpoints fall within these dry cells remain indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells.
 Our kernels detect these problematic endpoints before the displacement is applied and recalculate the RK step using smaller timesteps, ultimately assigning the particle a valid endpoint in an marine cell.
 
-Separate versions are provided for **RK2** and **RK4**. Each contains a `FreezeDetector` and a matching `FreezeHandler`.
+A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers recalculate the step with the corresponding integrator.
 
 ## Files
 
-| Directory | Detector | Handler | Parcels advection kernel |
-| --- | --- | --- | --- |
-| `handling_frozen_particles_RK2/` | `freeze_detector_rk2.py` | `freeze_handler_rk2.py` | `AdvectionRK2_3D` |
-| `handling_frozen_particles_RK4/` | `freeze_detector_rk4.py` | `freeze_handler_rk4.py` | `AdvectionRK4_3D` |
+| File | Purpose |
+| --- | --- |
+| `freeze_detector/freeze_detector.py` | Common `FreezeDetector` and cell classification |
+| `freeze_handler/freeze_handler_rk2.py` | `FreezeHandler` for `AdvectionRK2_3D` |
+| `freeze_handler/freeze_handler_rk4.py` | `FreezeHandler` for `AdvectionRK4_3D` |
 
-Copy both files for the chosen integrator into the directory containing your simulation script. The handler imports its matching detector module.
+Keep both directories (`freeze_detector/` and `freeze_handler/`, including their `__init__.py` files) next to your simulation script, or make their parent directory available on Python's import path. Both handlers import the same cell-classification helper from the common detector module.
 
 ## Requirements
 
@@ -24,7 +25,7 @@ The kernels use the vectorized **Parcels v4** API. The tested environment uses P
 The current implementation requires:
 
 - Three-dimensional velocity fields `U`, `V`, `W` and their `UVW` vector field on the same rectilinear A-grid, with one-dimensional, increasing longitude, latitude and depth coordinates.
-- ⚠️ **A static binary mask defined at the velocity-grid nodes: `1` for wet and `0` for non-wet, without missing values** (e.g. the `mask` variable provided by Copernicus Marine datasets). You can look at the [mask-loading tutorial](tutorials/load_mask.md).
+- ⚠️ **A static binary mask defined at the velocity-grid nodes: `1` for wet and `0` for non-wet, without missing values** (e.g. the `mask` variable provided by Copernicus Marine datasets). You can look at the [Copernicus Marine Service mask-loading tutorial](tutorials/load_mask_copernicus_marine.md).
 - Forward integration with a positive, finite timestep.
 
 The mask must be an `xarray.DataArray` with dimensions named `depth`, `latitude` and `longitude`. Its coordinates must match `fieldset.U.grid` exactly, including any domain subset or buffer. A two-dimensional seabed-depth map or a mask containing one value per interpolation cell cannot be used in its place.
@@ -46,8 +47,8 @@ Start with your existing `fieldset` and `pset`, and add the mask as shown above.
 ```python
 import parcels
 
-from freeze_detector_rk2 import FreezeDetector
-from freeze_handler_rk2 import FreezeHandler
+from freeze_detector import FreezeDetector
+from freeze_handler.freeze_handler_rk2 import FreezeHandler
 
 pset.execute(
     kernels=[
@@ -65,8 +66,8 @@ pset.execute(
 ```python
 import parcels
 
-from freeze_detector_rk4 import FreezeDetector
-from freeze_handler_rk4 import FreezeHandler
+from freeze_detector import FreezeDetector
+from freeze_handler.freeze_handler_rk4 import FreezeHandler
 
 pset.execute(
     kernels=[
@@ -100,3 +101,13 @@ The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** 
 - Surface recovery and treatment of particles leaving the domain remain part of the simulation. Grid exits are distinct from non-wet cells. Curvilinear, staggered, nested and periodically wrapped grids, and backward integration, are outside the current supported scope.
 
 Correction uses float64 temporary particles and checks the final displacement in the original particle's storage precision. The reference ocean simulations use float64 coordinates and displacements; synthetic checks also cover float32 endpoint rounding.
+
+## Run the tests
+
+From the repository root, use the Python environment containing the Parcels version described above, NumPy, xarray and pytest:
+
+```bash
+python -m pytest tests/ -q
+```
+
+The 34 parametrised cases use small synthetic fields and require no Copernicus credentials or data downloads. They cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. The tests are in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py`.

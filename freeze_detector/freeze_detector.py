@@ -1,0 +1,138 @@
+"""Mixed-to-non-wet endpoint detector shared by RK2 and RK4."""
+
+import numpy as np
+import parcels
+from parcels._core.index_search import LEFT_OUT_OF_BOUNDS, RIGHT_OUT_OF_BOUNDS
+
+NON_WET, MIXED, WET, OUTSIDE = 0, 1, 2, 3
+
+
+def cell_types(fieldset, x, y, z):
+    """Classify endpoints; OUTSIDE is separate from the non-wet cell category."""
+    x, y, z = (np.atleast_1d(value) for value in (x, y, z))
+    if not all(np.all(np.isfinite(value)) for value in (x, y, z)):
+        raise ValueError("Non-finite endpoint")
+    grid = fieldset.U.grid
+    found = grid.search(z, y, x)
+    indices = {axis: found[axis]["index"] for axis in grid.axes}
+    if any(np.any((index < 0) & ~np.isin(index, [LEFT_OUT_OF_BOUNDS, RIGHT_OUT_OF_BOUNDS]))
+           for index in indices.values()):
+        raise ValueError("Grid search failed while classifying an endpoint")
+    inside = np.ones(x.shape, dtype=bool)
+    for index in indices.values():
+        inside &= index >= 0
+    categories = np.full(x.shape, OUTSIDE, dtype=np.uint8)
+    if np.any(inside):
+        valid_indices = {axis: index[inside] for axis, index in indices.items()}
+        categories[inside] = fieldset.freeze_cell_type[grid.ravel_index(valid_indices)]
+    if np.any(categories == 255):
+        raise ValueError("Endpoint does not identify a valid cell")
+    return categories
+
+
+def FreezeDetector(particles, fieldset):
+    """Flag proposed mixed-to-non-wet entries without altering the trajectory.
+
+    Requires fieldset.mask: a static xarray.DataArray with depth, latitude and
+    longitude coordinates matching the velocity grid; 1 = wet, 0 = non-wet.
+    The cell classification is built on first use and retained in the FieldSet.
+    Keep the mask and grid unchanged for the lifetime of this classification.
+    Grid exits and existing particle errors are left to the simulation.
+    """
+    grid = fieldset.U.grid
+    if not hasattr(fieldset, "freeze_cell_type"):
+        mask = fieldset.mask.transpose("depth", "latitude", "longitude")
+        for coordinate, values in (
+            ("depth", grid.depth), ("latitude", grid.lat), ("longitude", grid.lon)
+        ):
+            if not np.array_equal(mask[coordinate].values, values):
+                raise ValueError(f"Static mask coordinate {coordinate!r} differs from the velocity grid")
+        values = np.asarray(mask.values)
+        if not np.all((values == 0) | (values == 1)):
+            raise ValueError("Static mask must be binary (0/1) without missing values")
+        mask = values.astype(np.uint8)
+
+        # Sum the eight corner-node mask values for each cell.
+        wet_count = (
+            mask[:-1, :-1, :-1] + mask[:-1, :-1, 1:]
+            + mask[:-1, 1:, :-1] + mask[:-1, 1:, 1:]
+            + mask[1:, :-1, :-1] + mask[1:, :-1, 1:]
+            + mask[1:, 1:, :-1] + mask[1:, 1:, 1:]
+        )
+
+        # Store a category, not the wet-node count.
+        category = np.full(wet_count.shape, MIXED, dtype=np.uint8)
+        category[wet_count == 0] = NON_WET
+        category[wet_count == 8] = WET
+
+        # Match the existing ei numbering without changing the grid.
+        order = tuple({'Z': 0, 'Y': 1, 'X': 2}[axis] for axis in grid.axes)
+        category = category.transpose(order)
+        shape = tuple(grid.get_axis_dim(axis) for axis in grid.axes)
+        table = np.full(shape, 255, dtype=np.uint8)
+        table[tuple(slice(size) for size in category.shape)] = category
+        fieldset.freeze_cell_type = table.ravel()
+
+    # Advection/recovery proposed dx/dy/dz; x/y/z still hold the starting position.
+    fieldset.freeze_flagged_indices = np.empty(0, dtype=np.int64)
+    cell_type = fieldset.freeze_cell_type
+
+    # 1. Select particle-array indices; leave error states to recovery kernels.
+    selected = np.flatnonzero(particles.state == parcels.StatusCode.Success)
+
+    if selected.size == 0:
+        return
+
+    # 2. Locate starting cells without modifying advection or sampling velocities.
+    positions = [getattr(particles, axis)[selected] for axis in "zyx"]
+    if not all(np.all(np.isfinite(value)) for value in positions):
+        raise ValueError("Non-finite starting position")
+    found = grid.search(*positions)
+    source = {axis: found[axis]['index'] for axis in grid.axes}
+    if any(np.any((index < 0) & ~np.isin(index, [LEFT_OUT_OF_BOUNDS, RIGHT_OUT_OF_BOUNDS]))
+           for index in source.values()):
+        raise ValueError("Grid search failed while locating starting cells")
+    inside = np.ones(selected.size, dtype=bool)
+    for index in source.values():
+        inside &= index >= 0
+    selected = selected[inside]
+    if selected.size == 0:
+        return
+    source = {axis: index[inside] for axis, index in source.items()}
+
+    initial_cells = grid.ravel_index(source)
+    mixed = cell_type[initial_cells] == MIXED
+    selected = selected[mixed]
+    if selected.size == 0:
+        return
+
+    # 3. Retain mixed-cell indices and compute endpoints without moving particles.
+    source = {axis: index[mixed] for axis, index in source.items()}
+    x_end = particles.x[selected] + particles.dx[selected]
+    y_end = particles.y[selected] + particles.dy[selected]
+    z_end = particles.z[selected] + particles.dz[selected]
+
+    # 4. Compare endpoints with the six bounds of their starting cells.
+    cell_changed = np.zeros(selected.size, dtype=bool)
+    for axis, coordinates, endpoint in (
+        ('X', grid.lon, x_end),
+        ('Y', grid.lat, y_end),
+        ('Z', grid.depth, z_end),
+    ):
+        index = source[axis]
+        lower, upper = coordinates[index], coordinates[index + 1]
+        # An internal lower face belongs to the preceding cell in Parcels.
+        below = (endpoint < lower) | ((index > 0) & (endpoint == lower))
+        cell_changed |= below | (endpoint > upper)
+
+    if not np.any(cell_changed):
+        return
+
+    # 5. Classify changed-cell endpoints; grid exits belong to boundary recovery.
+    selected = selected[cell_changed]
+    destination_type = cell_types(
+        fieldset, x_end[cell_changed], y_end[cell_changed], z_end[cell_changed])
+    selected = selected[destination_type == NON_WET]
+
+    # 6. Hand only these particle-array indices to the correction kernel.
+    fieldset.freeze_flagged_indices = selected
