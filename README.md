@@ -22,6 +22,29 @@ Keep both directories (`freeze_detector/` and `freeze_handler/`, including their
 
 The kernels use the vectorized **Parcels v4** API. The tested environment uses Python **3.14.7** and Parcels **4.0.3.dev64**, at commit [`f9319788`](https://github.com/Parcels-code/Parcels/commit/f9319788f4d2d8b16342b3a33e4232ade8557448), with NumPy and xarray. Compatibility with other Parcels revisions has not been established.
 
+### Reproduce the tested environment
+
+The repository includes `pixi.toml` and `pixi.lock` to recreate the reference environment on **64-bit Linux (`linux-64`)**. Other platforms are not included in this configuration. Install [Pixi](https://pixi.sh/latest/installation/) version 0.78.0 or newer, then run these commands from the repository root:
+
+```bash
+pixi install --locked
+pixi run --locked test
+```
+
+The first command installs the locked dependencies into `.pixi/` inside this repository. The second runs the synthetic kernel and example tests; no Copernicus credentials or ocean-data downloads are needed for them. Installation itself requires access to the package repositories and GitHub.
+
+To activate the environment for your own commands:
+
+```bash
+pixi shell --locked
+```
+
+`pixi.lock` retains the exact resolved package versions, including Parcels at the commit above. Keep it with `pixi.toml`; `--locked` prevents an implicit change to the recorded dependency resolution. Copernicus Marine is included for the mask-loading tutorial.
+
+This environment is optional if you already have a compatible Parcels installation. Using the kernels does not require Pixi.
+
+### Field and timestep requirements
+
 The current implementation requires:
 
 - Three-dimensional velocity fields `U`, `V`, `W` and their `UVW` vector field on the same rectilinear A-grid, with one-dimensional, increasing longitude, latitude and depth coordinates.
@@ -106,10 +129,14 @@ Correction uses float64 temporary particles and checks the final displacement in
 
 ## Run the tests
 
-From the repository root, use the Python environment containing the Parcels version described above, NumPy, xarray and pytest:
+From the repository root, use the default Pixi environment described above. It includes the plotting and Parquet dependencies needed by the example tests:
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-The 34 parametrised cases use small synthetic fields and require no Copernicus credentials or data downloads. They cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. The tests are in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py`.
+The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 34 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
+
+## Ocean simulation example
+
+See [Near-bottom RK4 simulation and animation](examples/README.md) for an Erik10-based Copernicus example and a script that animates its trajectories and detector activations. The default example is a full six-month simulation; its results are not included in the repository.
