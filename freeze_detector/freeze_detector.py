@@ -108,9 +108,13 @@ def FreezeDetector(particles, fieldset):
 
     # 3. Retain mixed-cell indices and compute endpoints without moving particles.
     source = {axis: index[mixed] for axis, index in source.items()}
-    x_end = particles.x[selected] + particles.dx[selected]
-    y_end = particles.y[selected] + particles.dy[selected]
-    z_end = particles.z[selected] + particles.dz[selected]
+    # Match the coordinate precision used by the actual Parcels position update.
+    position = np.asarray(particles.x[selected])
+    x_end = (position + particles.dx[selected]).astype(position.dtype, copy=False)
+    position = np.asarray(particles.y[selected])
+    y_end = (position + particles.dy[selected]).astype(position.dtype, copy=False)
+    position = np.asarray(particles.z[selected])
+    z_end = (position + particles.dz[selected]).astype(position.dtype, copy=False)
 
     # 4. Compare endpoints with the six bounds of their starting cells.
     cell_changed = np.zeros(selected.size, dtype=bool)

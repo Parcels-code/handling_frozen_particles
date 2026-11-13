@@ -1,10 +1,10 @@
 # Near-bottom RK4 simulation and animation
 
-This example adapts the Erik10 RK4 simulation to the kernels in this repository. It releases particles near the seabed, streams three-dimensional Copernicus Marine velocities, and saves detector activations for an offline animation.
+This example uses native RK4 advection with the detector and handler provided by this repository. It releases particles near the seabed, streams three-dimensional Copernicus Marine velocities, and saves detector activations for an offline animation.
 
 ## Configuration
 
-The defaults reproduce the reference configuration: 10,000 particles released 10 m above the seabed between 125–135°E and 30–40°N; a larger velocity/study domain of 115–150°E and 10–40°N; 1 January to 30 June 2025; hourly integration and output; float64 coordinates; native RK4 and partial-slip interpolation. The random seed and dataset versions are retained.
+The default configuration uses 10,000 particles released 10 m above the seabed between 125–135°E and 30–40°N; a larger velocity/study domain of 115–150°E and 10–40°N; 1 January to 30 June 2025; hourly integration and output; float64 coordinates; native RK4 and partial-slip interpolation. The random seed and dataset versions are specified in `simulation_rk4.py`.
 
 These are full ocean-simulation settings, not a quick demonstration. They require network access, Copernicus Marine credentials and time for computation and data transfer. Parameters are grouped at the beginning of `simulation_rk4.py`. Reducing the particle count, period or domain changes the experiment and may remove detector activations.
 
@@ -25,13 +25,17 @@ The simulation writes a new `examples/results/rk4/` directory:
 | `bathymetry.nc` | The two-dimensional depth and surface mask used for the map |
 | `run.json` | Configuration, actual output times, file checksums and completion flag |
 
+Both `run.json` and the Parquet metadata distinguish `parcels_reference_commit` (the experiment's reference revision) from `parcels_version` and `parcels_commit` (the running package version and its Git revision recorded in the installation metadata). If the installation does not record a Git revision, `parcels_commit` is `"unknown"`; it is never replaced with the reference commit.
+
 The script refuses to overwrite an existing directory. Use a different path for another run:
 
 ```bash
 pixi run --locked simulate-rk4 --output examples/results/rk4_second_run
 ```
 
-The example retains its reference surface-recovery and domain-exit policies. These belong to this simulation, not to the reusable detector or handler.
+If a failed start has already created the output directory, follow [Retry the ocean example after a failed start](../tutorials/use_freeze_kernels.md#retry-the-ocean-example-after-a-failed-start).
+
+Surface-crossing particles are returned to the first resolved depth, and particles whose proposed endpoints lie outside the study domain are deleted. These recovery policies belong to this simulation, not to the reusable detector or handler.
 
 Keep the integration and output intervals equal so that every detector event has a saved starting position. The period must end on an output time; the script checks both requirements before opening data.
 
@@ -64,7 +68,7 @@ pixi run --locked -e animation animate --input examples/results/rk4_second_run
 
 This creates `animation_rk4.mp4` and `animation_rk4.preview.png` in that directory, without reopening Copernicus. Existing videos or previews are not overwritten.
 
-Pixi installs the separate, locked animation environment on first use. This preserves the reference plotting versions without changing the simulation dependencies. The script uses `pixi exec` to obtain and cache FFmpeg 7.1.1 separately; initial installation requires internet access. Alternatively, pass `--ffmpeg /path/to/ffmpeg` to use an existing executable. No ocean data are downloaded by the animation.
+Pixi installs the separate, locked animation environment on first use. This keeps its pinned plotting dependencies separate from the simulation dependencies. The script uses `pixi exec` to obtain and cache FFmpeg 7.1.1 separately; initial installation requires internet access. Alternatively, pass `--ffmpeg /path/to/ffmpeg` to use an existing executable. No ocean data are downloaded by the animation.
 
 Particles remain cyan. Each detector activation adds a red marker at the **start of the flagged step**; it stays fixed while the particle continues moving. The marker has the same size as a particle. A red marker is neither a frozen particle nor its corrected endpoint.
 

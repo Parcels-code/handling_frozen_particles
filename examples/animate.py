@@ -108,7 +108,7 @@ def read_frame(
 
 
 def build_bathymetry_style():
-    """Return the established discrete cmocean deep palette and depth norm."""
+    """Return the discrete cmocean deep palette and depth norm."""
     cmap = cmocean.cm.deep.resampled(len(BATHYMETRY_LEVELS)).copy()
     cmap.set_bad("lightgray")
     norm = BoundaryNorm(BATHYMETRY_LEVELS, cmap.N, extend="max")

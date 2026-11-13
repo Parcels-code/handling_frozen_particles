@@ -1,4 +1,4 @@
-"""Check the corrected endpoint in the real particle's storage precision."""
+"""Check detection and correction in the real particle's storage precision."""
 
 import warnings
 
@@ -36,6 +36,55 @@ def precision_case(rk, axis="x", dtype=np.float32, displacement_dtype=None):
     p = parcels.ParticleSet(fs, pclass=pclass, **xyz, t=np.datetime64("2000-01-01"))
     p.dt[:] = 1.
     return detector, handler, fs, p
+
+
+@pytest.mark.parametrize("rk", [2, 4])
+@pytest.mark.parametrize("axis", ["x", "y", "z"])
+@pytest.mark.parametrize("coordinate_dtype,displacement_dtype", [
+    (np.float32, np.float32), (np.float64, np.float64),
+    (np.float32, np.float64), (np.float64, np.float32),
+])
+def test_detector_matches_stored_endpoint_near_internal_face(
+        rk, axis, coordinate_dtype, displacement_dtype):
+    detector, _, fs, _ = precision_case(rk, axis)
+    shape = [1, 1, 1, 1]
+    shape[{"x": 3, "y": 2, "z": 1}[axis]] = 4
+    getattr(fs, {"x": "U", "y": "V", "z": "W"}[axis]).data[:] = (
+        np.array([0., 0., -1., -1.]).reshape(shape)
+    )
+    # Give the other axes a different precision to catch a shared-dtype assumption.
+    pclass = get_default_particle(np.float64 if coordinate_dtype == np.float32 else np.float32)
+    for variable in pclass.variables:
+        if variable.name == axis:
+            variable.dtype = np.dtype(coordinate_dtype)
+        elif variable.name == "d" + axis:
+            variable.dtype = np.dtype(displacement_dtype)
+    xyz = {name: [.5, .5, .5] for name in "xyz"}
+    xyz[axis] = [np.nextafter(np.float32(1), np.float32(2)), 1.125, 1.125]
+    p = parcels.ParticleSet(fs, pclass=pclass, **xyz, t=np.datetime64("2000-01-01"))
+    p.dt[:] = 1.
+    view = p[np.array([True, False, True])]
+    native = getattr(parcels.kernels, f"AdvectionRK{rk}_3D")
+    native(view, fs)
+    before = {name: np.asarray(getattr(p, name)).copy()
+              for name in ("x", "y", "z", "dx", "dy", "dz", "t", "dt", "state", "ei")}
+    detector.FreezeDetector(view, fs)
+
+    # Native execution independently supplies the endpoint actually stored by Parcels.
+    baseline = parcels.ParticleSet(fs, pclass=pclass, **xyz, t=np.datetime64("2000-01-01"))
+    baseline.execute(native, runtime=1., dt=1., verbose_progress=False)
+    if coordinate_dtype == np.float32:
+        assert getattr(baseline, axis)[0] == 1.
+        expected_cells = [detector.NON_WET, detector.MIXED, detector.MIXED]
+        expected_flags = [0]
+    else:
+        assert getattr(baseline, axis)[0] > 1.
+        expected_cells = [detector.MIXED] * 3
+        expected_flags = []
+    np.testing.assert_array_equal(detector.cell_types(fs, baseline.x, baseline.y, baseline.z), expected_cells)
+    np.testing.assert_array_equal(fs.freeze_flagged_indices, expected_flags)
+    for name, values in before.items():
+        np.testing.assert_array_equal(getattr(p, name), values)
 
 
 @pytest.mark.parametrize("rk", [2, 4])

@@ -1,4 +1,4 @@
-"""Erik8_5 native RK2 time halving, retaining spatial-exit retries and fallback."""
+"""Native RK2 time halving with bounded retries for dry endpoints and grid exits."""
 
 import warnings
 
@@ -18,7 +18,7 @@ class UnresolvedStep(RuntimeError):
 
 
 class CorrectionExhausted(UnresolvedStep):
-    """A work/progress limit permits the agreed fallback to the original step."""
+    """A work or progress limit prevents completion of the corrected step."""
 
 
 def FreezeHandler(particles, fieldset):

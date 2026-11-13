@@ -80,3 +80,25 @@ Place additional movement kernels, such as settling, wind or diffusion, after th
 The detector prepares the cell classification on its first call and reuses it afterwards. No preparation kernel, extra particle variables or diagnostic counters are required. Keep the mask and grid unchanged.
 
 Only particles flagged by the detector are passed to correction. If correction exhausts its work limits or cannot produce a valid endpoint in the particle's storage precision, the handler emits a `RuntimeWarning` identifying the particle and retains its original displacement. Such a particle may still enter a non-wet cell; correction is not guaranteed in every case. See the [scope and limitations](../README.md#scope-and-limitations).
+
+## Retry the ocean example after a failed start
+
+The [included ocean example](../examples/README.md) creates its output directory before opening the Copernicus datasets. An authentication or network failure can therefore leave that directory in place, even if no particle steps were completed. Running the same command again then raises `FileExistsError`, because the example refuses to overwrite an existing directory.
+
+Resolve the original error first. For an authentication problem, configure your Copernicus Marine credentials with:
+
+```bash
+pixi run --locked copernicusmarine login
+```
+
+Then restart from the repository root with a new, unused output path:
+
+```bash
+pixi run --locked simulate-rk4 --output examples/results/rk4_retry
+```
+
+This starts the simulation from the beginning; it does not resume the failed attempt. Keep the earlier directory if you need to inspect its partial output. After the new run completes, pass the same directory to the animation:
+
+```bash
+pixi run --locked -e animation animate --input examples/results/rk4_retry
+```

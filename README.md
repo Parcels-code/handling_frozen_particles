@@ -4,7 +4,7 @@ Parcels kernels for detecting and correcting numerical steps that would place a 
 
 Several Copernicus Marine products provide velocity fields on three-dimensional A-grids, with missing values (NaNs) at non-wet (dry) nodes. To enable velocity interpolation in marine boundary cells, Parcels replaces these NaNs with zeros. This results in a zero interpolated velocity inside dry cells (cells whose eight corner nodes are non-wet).
 Particles whose integration-step endpoints fall within these dry cells remain indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells.
-Our kernels detect these problematic endpoints before the displacement is applied and recalculate the RK step using smaller timesteps, ultimately assigning the particle a valid endpoint in an marine cell.
+Our kernels detect these problematic endpoints before the displacement is applied and recalculate the RK step using smaller timesteps to find a valid endpoint in a marine cell.
 
 A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers recalculate the step with the corresponding integrator.
 
@@ -111,7 +111,7 @@ No separate preparation function, diagnostic counters or additional particle var
 
 ## How it works
 
-The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** (1–7/8), or ** non-wet** (0/8).
+The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** (1–7/8), or **non-wet** (0/8).
 
 1. **Detect.** After advection, the detector checks whether a particle starting in a mixed cell has a proposed endpoint in a 0/8 cell. It leaves the particle's position and displacement unchanged.
 2. **Correct.** For flagged particles only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
@@ -119,13 +119,13 @@ The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** 
 
 ## Scope and limitations
 
-- Because of computational efficiency reasons, the detector targets **mixed-to-0/8 entries**. It does not recover particles already in a fully non-wet cell or diagnose every form of low mobility.
+- For computational efficiency, the detector targets **mixed-to-0/8 entries**. It does not recover particles already in a non-wet cell or diagnose every form of low mobility.
 - Correction checks substep endpoints. It does not ensure that every internal RK evaluation or the path between endpoints remains in wet or mixed cells. Avoiding numerical freezing does not establish physical trajectory accuracy or prescribe a seabed boundary condition.
 - The kernels retain the velocity interpolation method configured in your `FieldSet`. They do not select or modify the slip condition.
 - Correction is bounded by 60 timestep halvings and 2,048 RK trials per flagged particle. If these limits are exhausted, temporal progress becomes unrepresentable, or the final rounded endpoint is invalid, the handler issues a `RuntimeWarning` and retains the **complete original displacement**. That particle can therefore still enter a 0/8 cell. Unexpected errors are raised rather than silently ignored.
 - Surface recovery and treatment of particles leaving the domain remain part of the simulation. Grid exits are distinct from non-wet cells. Curvilinear, staggered, nested and periodically wrapped grids, and backward integration, are outside the current supported scope.
 
-Correction uses float64 temporary particles and checks the final displacement in the original particle's storage precision. The reference ocean simulations use float64 coordinates and displacements; synthetic checks also cover float32 endpoint rounding.
+Detection checks proposed endpoints in each coordinate's storage precision. Correction uses float64 temporary particles and checks the final displacement in the original particle's storage precision. The included ocean example uses float64 coordinates and displacements; synthetic checks also cover float32 endpoint rounding.
 
 ## Run the tests
 
@@ -135,8 +135,16 @@ From the repository root, use the default Pixi environment described above. It i
 python -m pytest tests/ -q
 ```
 
-The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 34 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
+The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 58 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
 
 ## Ocean simulation example
 
-See [Near-bottom RK4 simulation and animation](examples/README.md) for an Erik10-based Copernicus example and a script that animates its trajectories and detector activations. The default example is a full six-month simulation; its results are not included in the repository.
+See [Near-bottom RK4 simulation and animation](examples/README.md) for a Copernicus Marine example using these kernels and a script that animates its trajectories and detector activations. The default example is a full six-month simulation; its results are not included in the repository.
+
+## Contact
+
+For questions, bug reports or suggestions, open an [issue in this repository](https://github.com/Parcels-code/handling_frozen_particles/issues). For bug reports, include your Parcels version, whether you use RK2 or RK4, the error message and a small example that reproduces the problem.
+
+## Citation
+
+If you use these kernels in your work, cite the [Handling frozen particles repository](https://github.com/Parcels-code/handling_frozen_particles) and specify the commit you used. Include the repository URL and commit identifier so readers can locate the same code.

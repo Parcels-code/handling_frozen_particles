@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import importlib
+import importlib.metadata
 import io
 import json
 from pathlib import Path
@@ -218,8 +219,32 @@ def test_failed_correction_does_not_erase_activation(monkeypatch):
 
 
 @pytest.mark.parametrize("interrupt", [False, True])
-def test_run_writes_consistent_bundle_and_marks_completion(tmp_path, monkeypatch, interrupt):
+@pytest.mark.parametrize("installation", ["git", "release", "editable", "unregistered"])
+def test_run_writes_consistent_bundle_and_marks_completion(tmp_path, monkeypatch, interrupt, installation):
     sim, anim = example(), renderer()
+    installed_commit = "0123456789abcdef0123456789abcdef01234567"
+    metadata_path = tmp_path / "parcels.dist-info"
+    metadata_path.mkdir()
+    if installation == "git":
+        (metadata_path / "direct_url.json").write_text(json.dumps({
+            "url": "https://github.com/Parcels-code/Parcels.git",
+            "vcs_info": {"vcs": "git", "requested_revision": "main", "commit_id": installed_commit},
+        }))
+    elif installation == "editable":
+        (metadata_path / "direct_url.json").write_text(json.dumps({
+            "url": tmp_path.as_uri(), "dir_info": {"editable": True},
+        }))
+    installed_distribution = importlib.metadata.distribution
+
+    def distribution(name):
+        if name != "parcels":
+            return installed_distribution(name)
+        if installation == "unregistered":
+            raise importlib.metadata.PackageNotFoundError(name)
+        return importlib.metadata.PathDistribution(metadata_path)
+
+    monkeypatch.setattr(importlib.metadata, "distribution", distribution)
+    monkeypatch.setattr(parcels, "__version__", "4.0.3.dev999")
     _, _, fs, _ = setup(4)
     fs.add_context("surface", 0.)
     bathymetry = xr.Dataset({"mask": fs.mask, "deptho": (
@@ -245,6 +270,9 @@ def test_run_writes_consistent_bundle_and_marks_completion(tmp_path, monkeypatch
         sim.run(path)
     manifest = json.loads((path / "run.json").read_text())
     assert manifest["completed"] is not interrupt
+    assert manifest["parcels_reference_commit"] == sim.PARCELS_REFERENCE_COMMIT
+    assert manifest["parcels_version"] == "4.0.3.dev999"
+    assert manifest["parcels_commit"] == (installed_commit if installation == "git" else "unknown")
     with (path / "detector_events.csv").open() as stream:
         assert len(list(csv.DictReader(stream))) >= 1
     if not interrupt:
@@ -252,6 +280,8 @@ def test_run_writes_consistent_bundle_and_marks_completion(tmp_path, monkeypatch
             with (path / name).open("rb") as stream:
                 assert hashlib.file_digest(stream, "sha256").hexdigest() == expected
         with pq.ParquetFile(path / "trajectories.parquet") as pf:
+            for key in ("parcels_reference_commit", "parcels_version", "parcels_commit"):
+                assert pf.schema_arrow.metadata[key.encode()].decode() == manifest[key]
             times = anim.read_hourly_times(pf, hour_seconds=1., recorded_times=manifest["frame_times_seconds"])
             np.testing.assert_array_equal(times, [0., 1., 2.])
             assert len(anim.load_events(path / "detector_events.csv", pf, times)) >= 1

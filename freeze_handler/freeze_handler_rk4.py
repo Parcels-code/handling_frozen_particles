@@ -18,7 +18,7 @@ class UnresolvedStep(RuntimeError):
 
 
 class CorrectionExhausted(UnresolvedStep):
-    """A work/progress limit permits the agreed fallback to the original step."""
+    """A work or progress limit prevents completion of the corrected step."""
 
 
 def FreezeHandler(particles, fieldset):

@@ -57,7 +57,7 @@ with copernicusmarine.open_dataset(
 fieldset.add_context("mask", mask)
 ```
 
-⚠️ The static version `202211` is the one used in the reference simulations. For another velocity product or grid version, use its matching static mask.
+⚠️ The static version `202211` is used in the [included ocean example](../examples/README.md). For another velocity product or grid version, use its matching static mask.
 
 The request bounds come directly from the velocity grid, so they include any buffer already present in your `fieldset`, not just the particle-release area. `"outside"` includes the nodes enclosing those bounds; `.sel()` then selects the exact velocity-grid coordinates without interpolation. The code assumes the increasing one-dimensional coordinates required by these kernels and the same longitude convention in both datasets.
 

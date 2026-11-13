@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run the Erik10 RK4 near-bottom example and record detector activations."""
+"""Run RK4 near-bottom-releases example simulation and record detector activations."""
 
 from __future__ import annotations
 
 import argparse
 import csv
 import hashlib
+import importlib.metadata
 import sys
 import json
 from pathlib import Path
@@ -21,10 +22,10 @@ from freeze_detector import FreezeDetector
 from freeze_handler.freeze_handler_rk4 import FreezeHandler
 
 
-# 1. Experiment configuration (unchanged from Erik8_3).
+# 1. Experiment configuration
 
 EXPERIMENT_NAME = "Near-bottom RK4"
-PARCELS_COMMIT = "f9319788f4d2d8b16342b3a33e4232ade8557448"
+PARCELS_REFERENCE_COMMIT = "f9319788f4d2d8b16342b3a33e4232ade8557448"
 SPATIAL_DTYPE = np.float64
 BOTTOM_PARTICLE_COUNT = 10_000
 BOTTOM_CLEARANCE_M = 10.0
@@ -257,7 +258,7 @@ def open_fieldset():
         raise
 
 
-# 3. Surface and domain recovery (historical Erik8_3 behavior).
+# 3. Surface and domain recovery
 
 def KeepInOcean(particles, fieldset):  # pragma: no cover - run by Parcels
     """Return surface-crossing particles to the first resolved depth."""
@@ -331,10 +332,23 @@ def run(output_directory):
         raise ValueError("The simulation period must contain a whole number of output intervals")
     output_directory = Path(output_directory)
     output_directory.mkdir(parents=True, exist_ok=False)
+    parcels_metadata = {
+        "parcels_reference_commit": PARCELS_REFERENCE_COMMIT,
+        "parcels_version": parcels.__version__,
+        "parcels_commit": "unknown",
+    }
+    try:
+        direct_url = importlib.metadata.distribution("parcels").read_text("direct_url.json")
+    except importlib.metadata.PackageNotFoundError:
+        direct_url = None
+    if direct_url:
+        vcs_info = json.loads(direct_url).get("vcs_info", {})
+        if vcs_info.get("vcs") == "git":
+            parcels_metadata["parcels_commit"] = vcs_info.get("commit_id") or "unknown"
     manifest = {
         "experiment": EXPERIMENT_NAME,
         "completed": False,
-        "parcels_commit": PARCELS_COMMIT,
+        **parcels_metadata,
         "release_time": str(RELEASE_TIME),
         "end_time": str(END_TIME),
         "integration_timestep_seconds": float(INTEGRATION_DT / np.timedelta64(1, "s")),
@@ -369,7 +383,7 @@ def run(output_directory):
             csv.writer(stream).writerow(["particle_id", "t", "x", "y", "z"])
             fieldset.add_context("detector_event_stream", stream)
             with RecordedParticleFile(output_directory / "trajectories.parquet", outputdt=OUTPUT_DT) as output:
-                output.metadata.update({"experiment": EXPERIMENT_NAME, "parcels_commit": PARCELS_COMMIT,
+                output.metadata.update({"experiment": EXPERIMENT_NAME, **parcels_metadata,
                                         "velocity_interpolator": "XPartialslip"})
                 print(f"{EXPERIMENT_NAME}: {len(particles)} particles, {RELEASE_TIME} to {END_TIME}", flush=True)
                 particles.execute(
