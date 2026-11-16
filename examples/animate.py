@@ -7,13 +7,13 @@ import argparse
 import csv
 import hashlib
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import warnings
+from pathlib import Path
 
-import matplotlib
+import matplotlib as mpl
 import numpy as np
 import pyarrow.parquet as pq
 import xarray as xr
@@ -23,15 +23,14 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", MatplotlibDeprecationWarning)
     import cmocean
 
-matplotlib.use("Agg")
+mpl.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import BoundaryNorm
 from matplotlib.lines import Line2D
 
 HOUR_SECONDS = 3600.0
 FPS = 72
-BATHYMETRY_LEVELS = [0, 20, 50, 100, 200, 400, 600, 800, 1000,
-                    1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]
+BATHYMETRY_LEVELS = [0, 20, 50, 100, 200, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]
 ACTIVE_COLOR, EVENT_COLOR = "#00d5ff", "#ff0000"
 DEFAULT_INPUT = Path(__file__).resolve().parent / "results" / "rk4"
 
@@ -60,9 +59,7 @@ def read_hourly_times(
                 raise ValueError("Recorded output time is not finite")
             times.append(time)
             continue
-        statistics = parquet_file.metadata.row_group(index).column(
-            time_column
-        ).statistics
+        statistics = parquet_file.metadata.row_group(index).column(time_column).statistics
         if statistics is None or not statistics.has_min_max:
             values = parquet_file.read_row_group(index, columns=["t"])["t"].to_numpy()
             if values.size == 0 or not np.all(values == values[0]):
@@ -78,27 +75,17 @@ def read_hourly_times(
     frame_times = np.asarray(times, dtype=np.float64)
     if recorded_times is not None and not np.array_equal(frame_times, recorded_times):
         raise ValueError("Recorded output times disagree with the trajectory timestamps")
-    if frame_times.size > 1 and not np.allclose(
-        np.diff(frame_times), hour_seconds, rtol=0.0, atol=1.0e-6
-    ):
-        raise ValueError(
-            f"Stored frame times must differ by exactly {hour_seconds:g} seconds"
-        )
+    if frame_times.size > 1 and not np.allclose(np.diff(frame_times), hour_seconds, rtol=0.0, atol=1.0e-6):
+        raise ValueError(f"Stored frame times must differ by exactly {hour_seconds:g} seconds")
     return frame_times
 
 
-def read_frame(
-    parquet_file: pq.ParquetFile, row_group_index: int
-) -> tuple[np.ndarray, np.ndarray]:
+def read_frame(parquet_file: pq.ParquetFile, row_group_index: int) -> tuple[np.ndarray, np.ndarray]:
     """Read finite horizontal positions and unique IDs from one saved hour."""
-    table = parquet_file.read_row_group(
-        row_group_index, columns=["x", "y", "particle_id"]
-    )
+    table = parquet_file.read_row_group(row_group_index, columns=["x", "y", "particle_id"])
     x = table["x"].to_numpy(zero_copy_only=False)
     y = table["y"].to_numpy(zero_copy_only=False)
-    particle_ids = table["particle_id"].to_numpy(zero_copy_only=False).astype(
-        np.int64, copy=False
-    )
+    particle_ids = table["particle_id"].to_numpy(zero_copy_only=False).astype(np.int64, copy=False)
     positions = np.column_stack((x, y))
     if not np.isfinite(positions).all():
         raise ValueError(f"Row group {row_group_index} contains non-finite positions")
@@ -127,9 +114,8 @@ def load_cell_bathymetry(path):
     if not np.all((mask == 0) | (mask == 1)) or not np.isfinite(depth[mask == 1]).all():
         raise ValueError("Invalid wet-node bathymetry or surface mask")
     land = mask == 0
-    depth = np.where(land, 0., depth)
-    cell_depth = (depth[:-1, :-1] + depth[:-1, 1:]
-                  + depth[1:, :-1] + depth[1:, 1:]) / 4.
+    depth = np.where(land, 0.0, depth)
+    cell_depth = (depth[:-1, :-1] + depth[:-1, 1:] + depth[1:, :-1] + depth[1:, 1:]) / 4.0
     cell_land = land[:-1, :-1] & land[:-1, 1:] & land[1:, :-1] & land[1:, 1:]
     return longitude, latitude, np.ma.masked_where(cell_land, cell_depth)
 
@@ -149,8 +135,7 @@ def load_events(path, parquet_file, times):
             frame = time_to_frame[t]
             if frame == len(times) - 1:
                 raise ValueError("Detector event has no following saved output interval")
-            events.append({"frame": frame, "particle_id": int(row["particle_id"]),
-                           "time": t, "position": [x, y, z]})
+            events.append({"frame": frame, "particle_id": int(row["particle_id"]), "time": t, "position": [x, y, z]})
     events.sort(key=lambda event: event["frame"])
     current_frame, positions = None, {}
     for event in events:
@@ -162,8 +147,9 @@ def load_events(path, parquet_file, times):
                 raise ValueError("Duplicate particle IDs in event frame")
             xyz = np.column_stack([table[name].to_numpy() for name in ("x", "y", "z")])
             positions = dict(zip(ids, xyz, strict=True))
-        if (event["particle_id"] not in positions
-                or not np.array_equal(positions[event["particle_id"]], event["position"])):
+        if event["particle_id"] not in positions or not np.array_equal(
+            positions[event["particle_id"]], event["position"]
+        ):
             raise ValueError("Detector event ID or position disagrees with the saved start of step")
     return events
 
@@ -173,36 +159,41 @@ class DetectorArtists:
 
     def __init__(self, axes, events):
         self.events = events
-        self.cyan = axes.scatter([], [], s=8, color=ACTIVE_COLOR, alpha=.68, linewidths=0, zorder=1)
-        self.red = axes.scatter([], [], s=8, color=EVENT_COLOR, alpha=.90, linewidths=0, zorder=2)
+        self.cyan = axes.scatter([], [], s=8, color=ACTIVE_COLOR, alpha=0.68, linewidths=0, zorder=1)
+        self.red = axes.scatter([], [], s=8, color=EVENT_COLOR, alpha=0.90, linewidths=0, zorder=2)
         self.draw_order = [self.cyan, self.red]
         for artist in self.draw_order:
             artist.set_animated(True)
 
     def update(self, frame, positions):
+        """Update particle positions and retain events through the current frame."""
         self.cyan.set_offsets(positions)
         fixed = [event["position"][:2] for event in self.events if event["frame"] <= frame]
         self.red.set_offsets(np.asarray(fixed).reshape(-1, 2))
 
 
 def create_scene(events, bathymetry_path, bounds):
+    """Build the map, particle markers and cached background for rendering."""
     longitude, latitude, deptho = load_cell_bathymetry(bathymetry_path)
     cmap, norm = build_bathymetry_style()
     figure, axes = plt.subplots(figsize=(16, 9), dpi=120)
-    mesh = axes.pcolormesh(longitude, latitude, deptho, cmap=cmap, norm=norm,
-                          shading="flat", zorder=0)
-    colorbar = figure.colorbar(mesh, ax=axes, ticks=BATHYMETRY_LEVELS, extend="max", pad=.025)
+    mesh = axes.pcolormesh(longitude, latitude, deptho, cmap=cmap, norm=norm, shading="flat", zorder=0)
+    colorbar = figure.colorbar(mesh, ax=axes, ticks=BATHYMETRY_LEVELS, extend="max", pad=0.025)
     colorbar.set_label("Seafloor depth (m)", fontsize=11)
     axes.set_xlim(*bounds[:2])
     axes.set_ylim(*bounds[2:])
     axes.set_xlabel("Longitude (°E)", fontsize=11)
     axes.set_ylabel("Latitude (°N)", fontsize=11)
-    axes.grid(color="gray", linewidth=.4, alpha=.4)
-    axes.legend(handles=[Line2D([0], [0], linestyle="none", marker="o", color=color,
-                               markersize=6, label=label)
-                         for color, label in ((ACTIVE_COLOR, "Particle"),
-                                              (EVENT_COLOR, "Detector activation"))],
-                loc="upper right", frameon=True, fontsize=9)
+    axes.grid(color="gray", linewidth=0.4, alpha=0.4)
+    axes.legend(
+        handles=[
+            Line2D([0], [0], linestyle="none", marker="o", color=color, markersize=6, label=label)
+            for color, label in ((ACTIVE_COLOR, "Particle"), (EVENT_COLOR, "Detector activation"))
+        ],
+        loc="upper right",
+        frameon=True,
+        fontsize=9,
+    )
     title = axes.set_title("RK4 — Hourly particle positions\n", fontsize=15, pad=13)
     scene = DetectorArtists(axes, events)
     figure.tight_layout()
@@ -214,18 +205,19 @@ def create_scene(events, bathymetry_path, bounds):
 
 
 def draw_frame(figure, axes, scene, title, background, frame, time, positions, origin):
+    """Draw one saved frame over the cached background."""
     figure.canvas.restore_region(background)
     scene.update(frame, positions)
-    date = origin + np.timedelta64(int(round(time)), "s")
+    date = origin + np.timedelta64(round(time), "s")
     date_text = np.datetime_as_string(date, unit="m").replace("T", " ")
-    title.set_text("RK4 — Hourly particle positions\n"
-                   f"{date_text} UTC  |  particles in full domain: {len(positions):,}")
+    title.set_text(f"RK4 — Hourly particle positions\n{date_text} UTC  |  particles in full domain: {len(positions):,}")
     for artist in [*scene.draw_order, title, axes.get_legend()]:
         axes.draw_artist(artist)
     figure.canvas.blit(figure.bbox)
 
 
 def create_animation(input_directory, ffmpeg=None):
+    """Validate saved outputs and render the trajectory video and preview."""
     directory = Path(input_directory)
     manifest = json.loads((directory / "run.json").read_text())
     if manifest.get("completed") is not True:
@@ -251,28 +243,53 @@ def create_animation(input_directory, ffmpeg=None):
             raise FileNotFoundError(f"FFmpeg not found: {ffmpeg}")
         encoder = [executable]
     parquet_file = pq.ParquetFile(directory / "trajectories.parquet")
-    times = read_hourly_times(parquet_file, hour_seconds=manifest["output_interval_seconds"],
-                              recorded_times=manifest["frame_times_seconds"])
+    times = read_hourly_times(
+        parquet_file, hour_seconds=manifest["output_interval_seconds"], recorded_times=manifest["frame_times_seconds"]
+    )
     events = load_events(directory / "detector_events.csv", parquet_file, times)
     attrs = parquet_file.schema_arrow.field("t").metadata or {}
     units = attrs.get(b"units", b"").decode()
     if not units.startswith("seconds since "):
         raise ValueError("Trajectory time must be expressed in seconds since a recorded origin")
     origin = np.datetime64(units.removeprefix("seconds since "))
-    expected_range = np.array([(np.datetime64(manifest[key]) - origin) / np.timedelta64(1, "s")
-                               for key in ("release_time", "end_time")])
+    expected_range = np.array(
+        [(np.datetime64(manifest[key]) - origin) / np.timedelta64(1, "s") for key in ("release_time", "end_time")]
+    )
     if not np.array_equal(times[[0, -1]], expected_range):
         parquet_file.close()
         raise ValueError("Saved frames disagree with the configured simulation time range")
-    figure, axes, scene, title, background = create_scene(
-        events, directory / "bathymetry.nc", manifest["view_bounds"])
+    figure, axes, scene, title, background = create_scene(events, directory / "bathymetry.nc", manifest["view_bounds"])
     width, height = figure.canvas.get_width_height()
     with tempfile.NamedTemporaryFile(prefix=".animation_", suffix=".mp4", dir=directory, delete=False) as stream:
         temporary_output = Path(stream.name)
-    command = [*encoder, "-y", "-loglevel", "error", "-f", "rawvideo", "-vcodec", "rawvideo",
-               "-pix_fmt", "rgba", "-s", f"{width}x{height}", "-r", str(FPS), "-i", "-",
-               "-an", "-vcodec", "libx264", "-b:v", "8000k", "-pix_fmt", "yuv420p",
-               "-movflags", "+faststart", str(temporary_output)]
+    command = [
+        *encoder,
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "rawvideo",
+        "-vcodec",
+        "rawvideo",
+        "-pix_fmt",
+        "rgba",
+        "-s",
+        f"{width}x{height}",
+        "-r",
+        str(FPS),
+        "-i",
+        "-",
+        "-an",
+        "-vcodec",
+        "libx264",
+        "-b:v",
+        "8000k",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        str(temporary_output),
+    ]
     process = None
     try:
         # A temporary stderr file avoids filling an unread pipe if encoding fails.
@@ -292,6 +309,7 @@ def create_animation(input_directory, ffmpeg=None):
                 errors.seek(0)
                 raise RuntimeError(f"FFmpeg failed: {errors.read().decode(errors='replace')}")
         from PIL import Image
+
         Image.fromarray(np.asarray(figure.canvas.buffer_rgba())).save(preview)
         temporary_output.replace(output)
     finally:
@@ -306,6 +324,7 @@ def create_animation(input_directory, ffmpeg=None):
 
 
 def main():
+    """Parse command-line options and create the animation."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Completed simulation results directory")
     parser.add_argument("--ffmpeg", help="Existing FFmpeg executable; otherwise use Pixi's cached FFmpeg 7.1.1")

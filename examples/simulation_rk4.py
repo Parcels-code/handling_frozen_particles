@@ -7,11 +7,12 @@ import argparse
 import csv
 import hashlib
 import importlib.metadata
-import sys
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
+
 import parcels
 from parcels._core.particle import get_default_particle
 from parcels.interpolators import XPartialslip
@@ -20,7 +21,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from freeze_detector import FreezeDetector
 from freeze_handler.freeze_handler_rk4 import FreezeHandler
-
 
 # 1. Experiment configuration
 
@@ -61,6 +61,7 @@ DEFAULT_OUTPUT = HERE / "results" / "rk4"
 
 
 # 2. Streamed fields and bottom release.
+
 
 def copernicus_open_requests():
     """Return velocity and static-mask requests on the same buffered grid."""
@@ -134,12 +135,7 @@ def select_bottom_release_points(
         bathymetry["deptho"].transpose("latitude", "longitude").values,
         dtype=np.float64,
     )
-    surface_mask = np.asarray(
-        bathymetry["mask"]
-        .isel(depth=0)
-        .transpose("latitude", "longitude")
-        .values
-    )
+    surface_mask = np.asarray(bathymetry["mask"].isel(depth=0).transpose("latitude", "longitude").values)
     depths = np.asarray(bathymetry["depth"].values, dtype=np.float64)
     latitudes = np.asarray(bathymetry["latitude"].values, dtype=np.float64)
     longitudes = np.asarray(bathymetry["longitude"].values, dtype=np.float64)
@@ -151,25 +147,17 @@ def select_bottom_release_points(
 
     release_depth = deptho - float(clearance_m)
     candidate_mask = (
-        np.isfinite(deptho)
-        & (surface_mask == 1)
-        & np.isfinite(release_depth)
-        & (release_depth >= depths[0])
+        np.isfinite(deptho) & (surface_mask == 1) & np.isfinite(release_depth) & (release_depth >= depths[0])
     )
     candidates = np.flatnonzero(candidate_mask)
     candidate_count = int(candidates.size)
     if candidate_count < particle_count:
         raise ValueError(
-            f"There are {candidate_count} valid near-bottom nodes, "
-            f"but {particle_count} particles are required."
+            f"There are {candidate_count} valid near-bottom nodes, but {particle_count} particles are required."
         )
 
-    chosen = np.random.default_rng(seed).choice(
-        candidates, size=particle_count, replace=False
-    )
-    latitude_index, longitude_index = np.unravel_index(
-        chosen, candidate_mask.shape
-    )
+    chosen = np.random.default_rng(seed).choice(candidates, size=particle_count, replace=False)
+    latitude_index, longitude_index = np.unravel_index(chosen, candidate_mask.shape)
     return {
         "longitude": longitudes[longitude_index],
         "latitude": latitudes[latitude_index],
@@ -193,16 +181,12 @@ def _check_release_grid_covered_by_velocity(velocity, bathymetry):
         velocity_values = np.asarray(velocity[coordinate].values)
         release_values = np.asarray(bathymetry[coordinate].values)
         if not np.isin(release_values, velocity_values).all():
-            raise ValueError(
-                f"Bathymetry {coordinate!r} nodes are not covered by the velocity grid"
-            )
+            raise ValueError(f"Bathymetry {coordinate!r} nodes are not covered by the velocity grid")
 
 
 def build_velocity_fieldset(uv, vertical):
     """Construct the FieldSet with lateral and lower-Z partial slip on UVW."""
-    _check_matching_coordinates(
-        uv, vertical, ("time", "depth", "latitude", "longitude")
-    )
+    _check_matching_coordinates(uv, vertical, ("time", "depth", "latitude", "longitude"))
     if RELEASE_TIME not in uv.time.values or END_TIME not in uv.time.values:
         raise ValueError("Copernicus data do not cover the complete simulation interval")
 
@@ -220,9 +204,7 @@ def open_streamed_datasets():
     try:
         import copernicusmarine
     except ImportError as error:
-        raise RuntimeError(
-            "copernicusmarine must be installed in the same environment as Parcels"
-        ) from error
+        raise RuntimeError("copernicusmarine must be installed in the same environment as Parcels") from error
 
     requests = copernicus_open_requests()
     opened = []
@@ -260,6 +242,7 @@ def open_fieldset():
 
 # 3. Surface and domain recovery
 
+
 def KeepInOcean(particles, fieldset):  # pragma: no cover - run by Parcels
     """Return surface-crossing particles to the first resolved depth."""
     through_surface = particles.state == parcels.StatusCode.ErrorThroughSurface
@@ -281,6 +264,7 @@ def DeleteOutsideStudyDomain(particles, fieldset):  # pragma: no cover - run by 
 
 
 # 4. Particle variables, outputs and simulation execution.
+
 
 def full_release(release):
     """Use all sampled points; particle IDs index this new release only."""
@@ -305,8 +289,7 @@ def RecordDetectorEvents(particles, fieldset):
     values = [np.asarray(getattr(particles, name))[selected] for name in ("t", "x", "y", "z")]
     stream = fieldset.detector_event_stream
     csv.writer(stream).writerows(
-        (int(pid), *(float(value) for value in row))
-        for pid, *row in zip(ids, *values, strict=True)
+        (int(pid), *(float(value) for value in row)) for pid, *row in zip(ids, *values, strict=True)
     )
     stream.flush()
 
@@ -319,6 +302,7 @@ class RecordedParticleFile(parcels.ParticleFile):
         self.frame_times = []
 
     def write(self, pset, t, indices=None):
+        """Write particle data and record the frame time, including empty frames."""
         super().write(pset, t, indices)
         # ParticleSet.execute supplies seconds relative to the field time origin.
         self.frame_times.append(float(t))
@@ -356,10 +340,8 @@ def run(output_directory):
         "particle_count": BOTTOM_PARTICLE_COUNT,
         "random_seed": RANDOM_SEED,
         "bottom_clearance_m": BOTTOM_CLEARANCE_M,
-        "view_bounds": [RELEASE_LONGITUDE_MIN, RELEASE_LONGITUDE_MAX,
-                        RELEASE_LATITUDE_MIN, RELEASE_LATITUDE_MAX],
-        "study_bounds": [STUDY_LONGITUDE_MIN, STUDY_LONGITUDE_MAX,
-                         STUDY_LATITUDE_MIN, STUDY_LATITUDE_MAX],
+        "view_bounds": [RELEASE_LONGITUDE_MIN, RELEASE_LONGITUDE_MAX, RELEASE_LATITUDE_MIN, RELEASE_LATITUDE_MAX],
+        "study_bounds": [STUDY_LONGITUDE_MIN, STUDY_LONGITUDE_MAX, STUDY_LATITUDE_MIN, STUDY_LATITUDE_MAX],
         "inputs": copernicus_open_requests(),
         "event_meaning": "Detector activation at step start; not proof of correction success",
     }
@@ -369,28 +351,38 @@ def run(output_directory):
     try:
         release = full_release(select_bottom_release_points(bathymetry, particle_count=BOTTOM_PARTICLE_COUNT))
         particles = parcels.ParticleSet(
-            fieldset=fieldset, pclass=particle_class(),
-            x=release["longitude"], y=release["latitude"], z=release["depth"],
-            t=RELEASE_TIME, particle_ids=release["particle_id"],
+            fieldset=fieldset,
+            pclass=particle_class(),
+            x=release["longitude"],
+            y=release["latitude"],
+            z=release["depth"],
+            t=RELEASE_TIME,
+            particle_ids=release["particle_id"],
             release_depth=release["depth"],
         )
         # Save only the two-dimensional background already used for this release.
-        background = bathymetry[["deptho"]].assign(
-            surface_mask=bathymetry["mask"].isel(depth=0, drop=True)
-        ).load()
+        background = bathymetry[["deptho"]].assign(surface_mask=bathymetry["mask"].isel(depth=0, drop=True)).load()
         background.to_netcdf(output_directory / "bathymetry.nc")
         with (output_directory / "detector_events.csv").open("x", newline="") as stream:
             csv.writer(stream).writerow(["particle_id", "t", "x", "y", "z"])
             fieldset.add_context("detector_event_stream", stream)
             with RecordedParticleFile(output_directory / "trajectories.parquet", outputdt=OUTPUT_DT) as output:
-                output.metadata.update({"experiment": EXPERIMENT_NAME, **parcels_metadata,
-                                        "velocity_interpolator": "XPartialslip"})
+                output.metadata.update(
+                    {"experiment": EXPERIMENT_NAME, **parcels_metadata, "velocity_interpolator": "XPartialslip"}
+                )
                 print(f"{EXPERIMENT_NAME}: {len(particles)} particles, {RELEASE_TIME} to {END_TIME}", flush=True)
                 particles.execute(
-                    kernels=[parcels.kernels.AdvectionRK4_3D, FreezeDetector,
-                             RecordDetectorEvents, FreezeHandler,
-                             KeepInOcean, DeleteOutsideStudyDomain],
-                    endtime=END_TIME, dt=INTEGRATION_DT, output_file=output,
+                    kernels=[
+                        parcels.kernels.AdvectionRK4_3D,
+                        FreezeDetector,
+                        RecordDetectorEvents,
+                        FreezeHandler,
+                        KeepInOcean,
+                        DeleteOutsideStudyDomain,
+                    ],
+                    endtime=END_TIME,
+                    dt=INTEGRATION_DT,
+                    output_file=output,
                 )
         manifest["frame_times_seconds"] = output.frame_times
         manifest["sha256"] = {}
@@ -406,9 +398,11 @@ def run(output_directory):
 
 
 def main():
+    """Parse the output path and run the RK4 simulation."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
-                        help="New results directory (must not already exist)")
+    parser.add_argument(
+        "--output", type=Path, default=DEFAULT_OUTPUT, help="New results directory (must not already exist)"
+    )
     run(parser.parse_args().output)
 
 

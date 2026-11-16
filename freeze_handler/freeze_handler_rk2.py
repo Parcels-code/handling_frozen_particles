@@ -3,10 +3,10 @@
 import warnings
 
 import numpy as np
-import parcels
-from parcels._core.particle import get_default_particle
 
+import parcels
 from freeze_detector.freeze_detector import NON_WET, OUTSIDE, cell_types
+from parcels._core.particle import get_default_particle
 
 # Numerical work limits, not accuracy tolerances or physical boundary rules.
 MAX_HALVINGS = 60
@@ -33,14 +33,10 @@ def FreezeHandler(particles, fieldset):
         return
 
     # Read each particle array once, then retain only the flagged entries.
-    positions = [
-        np.asarray(getattr(particles, axis))[selected] for axis in "xyz"
-    ]
+    positions = [np.asarray(getattr(particles, axis))[selected] for axis in "xyz"]
     position_dtypes = [values.dtype for values in positions]
     positions = np.column_stack(positions)
-    displacement_dtypes = [
-        np.asarray(getattr(particles, "d" + axis)[:1]).dtype for axis in "xyz"
-    ]
+    displacement_dtypes = [np.asarray(getattr(particles, "d" + axis)[:1]).dtype for axis in "xyz"]
     times = np.asarray(particles.t)[selected]
     timesteps = np.asarray(particles.dt)[selected]
     particle_ids = np.asarray(particles.particle_id)[selected]
@@ -60,14 +56,17 @@ def FreezeHandler(particles, fieldset):
 
                 # A separate one-particle set isolates positions, time, errors and ei.
                 trial = parcels.ParticleSet(
-                    fieldset=fieldset, pclass=get_default_particle(np.float64),
-                    x=[start[0]], y=[start[1]], z=[start[2]],
+                    fieldset=fieldset,
+                    pclass=get_default_particle(np.float64),
+                    x=[start[0]],
+                    y=[start[1]],
+                    z=[start[2]],
                 )
                 trial.t[:] = time
                 h = dt / 2.0  # The detector has already rejected the full interval.
                 halvings = 1
 
-                for attempt in range(MAX_RK2_TRIALS):
+                for _ in range(MAX_RK2_TRIALS):
                     time = float(trial.t[0])
                     h = min(h, deadline - time)
                     next_time = time + h
@@ -79,15 +78,12 @@ def FreezeHandler(particles, fieldset):
                     trial.state[:] = parcels.StatusCode.Success
                     parcels.kernels.AdvectionRK2_3D(trial, fieldset)
                     state = trial.state[0]
-                    outside = state in (parcels.StatusCode.ErrorOutOfBounds,
-                                        parcels.StatusCode.ErrorThroughSurface)
+                    outside = state in (parcels.StatusCode.ErrorOutOfBounds, parcels.StatusCode.ErrorThroughSurface)
                     if not outside and state != parcels.StatusCode.Success:
                         raise UnresolvedStep("Parcels interpolation failed during correction")
 
-                    endpoint = np.array([getattr(trial, axis)[0] + getattr(trial, "d" + axis)[0]
-                                         for axis in "xyz"])
-                    if outside or np.any(np.isin(
-                            cell_types(fieldset, *endpoint), [NON_WET, OUTSIDE])):
+                    endpoint = np.array([getattr(trial, axis)[0] + getattr(trial, "d" + axis)[0] for axis in "xyz"])
+                    if outside or np.any(np.isin(cell_types(fieldset, *endpoint), [NON_WET, OUTSIDE])):
                         if halvings >= MAX_HALVINGS:
                             raise CorrectionExhausted("Time-halving budget exhausted")
                         h /= 2.0
@@ -103,13 +99,14 @@ def FreezeHandler(particles, fieldset):
                     raise CorrectionExhausted("RK2 trial budget exhausted")
 
                 # Match displacement storage, then coordinate addition and storage.
-                displacement = [dtype.type(value) for value, dtype in
-                                zip(endpoint - start, displacement_dtypes)]
-                stored_endpoint = [dtype.type(dtype.type(value) + delta)
-                                   for value, delta, dtype in
-                                   zip(start, displacement, position_dtypes)]
-                if np.any(np.isin(cell_types(fieldset, *stored_endpoint),
-                                 [NON_WET, OUTSIDE])):
+                displacement = [
+                    dtype.type(value) for value, dtype in zip(endpoint - start, displacement_dtypes, strict=False)
+                ]
+                stored_endpoint = [
+                    dtype.type(dtype.type(value) + delta)
+                    for value, delta, dtype in zip(start, displacement, position_dtypes, strict=False)
+                ]
+                if np.any(np.isin(cell_types(fieldset, *stored_endpoint), [NON_WET, OUTSIDE])):
                     raise CorrectionExhausted("Rounded final endpoint is dry or outside the grid")
                 corrected_indices.append(index)
                 displacements.append(displacement)

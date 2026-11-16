@@ -48,11 +48,16 @@ with copernicusmarine.open_dataset(
     coordinates_selection_method="outside",
     chunk_size_limit=1,
 ) as static:
-    mask = static["mask"].sel(
-        depth=grid.depth,
-        latitude=grid.lat,
-        longitude=grid.lon,
-    ).transpose("depth", "latitude", "longitude").load()
+    mask = (
+        static["mask"]
+        .sel(
+            depth=grid.depth,
+            latitude=grid.lat,
+            longitude=grid.lon,
+        )
+        .transpose("depth", "latitude", "longitude")
+        .load()
+    )
 
 fieldset.add_context("mask", mask)
 ```
