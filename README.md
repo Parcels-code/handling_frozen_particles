@@ -22,27 +22,6 @@ Keep both directories (`freeze_detector/` and `freeze_handler/`, including their
 
 The kernels use the vectorized **Parcels v4** API. The tested environment uses Python **3.14.7** and Parcels **4.0.3.dev64**, at commit [`f9319788`](https://github.com/Parcels-code/Parcels/commit/f9319788f4d2d8b16342b3a33e4232ade8557448), with NumPy and xarray. Compatibility with other Parcels revisions has not been established.
 
-### Reproduce the tested environment
-
-The repository includes `pixi.toml` and `pixi.lock` to recreate the reference environment on **64-bit Linux (`linux-64`)**. Other platforms are not included in this configuration. Install [Pixi](https://pixi.sh/latest/installation/) version 0.78.0 or newer, then run these commands from the repository root:
-
-```bash
-pixi install --locked
-pixi run --locked test
-```
-
-The first command installs the locked dependencies into `.pixi/` inside this repository. The second runs the synthetic kernel and example tests; no Copernicus credentials or ocean-data downloads are needed for them. Installation itself requires access to the package repositories and GitHub.
-
-To activate the environment for your own commands:
-
-```bash
-pixi shell --locked
-```
-
-`pixi.lock` retains the exact resolved package versions, including Parcels at the commit above. Keep it with `pixi.toml`; `--locked` prevents an implicit change to the recorded dependency resolution. Copernicus Marine is included for the mask-loading tutorial.
-
-This environment is optional if you already have a compatible Parcels installation. Using the kernels does not require Pixi.
-
 ### Field and timestep requirements
 
 The current implementation requires:
@@ -129,7 +108,7 @@ Detection checks proposed endpoints in each coordinate's storage precision. Corr
 
 ## Run the tests
 
-From the repository root, use the default Pixi environment described above. It includes the plotting and Parquet dependencies needed by the example tests:
+From the repository root, run the tests with `pytest` and the example's plotting and Parquet dependencies available. A reproducible environment is described in the [example guide](examples/README.md#reproduce-the-tested-environment):
 
 ```bash
 python -m pytest tests/ -q

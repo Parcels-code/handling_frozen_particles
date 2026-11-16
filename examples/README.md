@@ -8,9 +8,30 @@ The default configuration uses 10,000 particles released 10 m above the seabed b
 
 These are full ocean-simulation settings, not a quick demonstration. They require network access, Copernicus Marine credentials and time for computation and data transfer. Parameters are grouped at the beginning of `simulation_rk4.py`. Reducing the particle count, period or domain changes the experiment and may remove detector activations.
 
+## Reproduce the tested environment
+
+The repository includes `pixi.toml` and `pixi.lock` to recreate the reference environment on **64-bit Linux (`linux-64`)**. Other platforms are not included in this configuration. Install [Pixi](https://pixi.sh/latest/installation/) version 0.78.0 or newer, then run these commands from the repository root:
+
+```bash
+pixi install --locked
+pixi run --locked test
+```
+
+The first command installs the locked dependencies into `.pixi/` inside this repository. The second runs the synthetic kernel and example tests; no Copernicus credentials or ocean-data downloads are needed for them. Installation itself requires access to the package repositories and GitHub.
+
+To activate the environment for your own commands:
+
+```bash
+pixi shell --locked
+```
+
+`pixi.lock` retains the exact resolved package versions, including the Parcels revision listed in the [requirements](../README.md#requirements). Keep it with `pixi.toml`; `--locked` prevents an implicit change to the recorded dependency resolution. Copernicus Marine is included for the mask-loading tutorial.
+
+This environment is optional if you already have a compatible Parcels installation. Using the kernels does not require Pixi.
+
 ## Run the simulation
 
-From the repository root, install the locked [Pixi environment](../README.md#reproduce-the-tested-environment). If needed, configure your credentials once with `pixi run --locked copernicusmarine login`.
+Use the environment described above and run the following commands from the repository root. If needed, configure your credentials once with `pixi run --locked copernicusmarine login`.
 
 ```bash
 pixi run --locked simulate-rk4
