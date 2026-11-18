@@ -6,7 +6,7 @@ Several Copernicus Marine products provide velocity fields on three-dimensional 
 Particles whose integration-step endpoints fall within these dry cells remain indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells.
 Our kernels detect these problematic endpoints before the displacement is applied and recalculate the RK step using smaller timesteps to find a valid endpoint in a marine cell.
 
-A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers recalculate the step with the corresponding integrator.
+A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers recalculate the step with the corresponding integrator. Use **HandleFrozenParticlesRK2** or **HandleFrozenParticlesRK4** to call the detector and matching handler together, or keep them separate for more flexibility.
 
 ## Files
 
@@ -15,8 +15,9 @@ A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers 
 | `freeze_detector/freeze_detector.py` | Common `FreezeDetector` and cell classification |
 | `freeze_handler/freeze_handler_rk2.py` | `FreezeHandler` for `AdvectionRK2_3D` |
 | `freeze_handler/freeze_handler_rk4.py` | `FreezeHandler` for `AdvectionRK4_3D` |
+| `Combined_Kernels_to_Handle_Frozen_Particles/handle_frozen_particles.py` | Combined `HandleFrozenParticlesRK2` and `HandleFrozenParticlesRK4` kernels |
 
-Keep both directories (`freeze_detector/` and `freeze_handler/`, including their `__init__.py` files) next to your simulation script, or make their parent directory available on Python's import path. Both handlers import the same cell-classification helper from the common detector module.
+Keep `freeze_detector/` and `freeze_handler/`, including their `__init__.py` files, next to your simulation script. To use the combined kernels, also copy `Combined_Kernels_to_Handle_Frozen_Particles/` alongside them. Alternatively, make their parent directory available on Python's import path. The combined kernels call the existing detector and handlers, so all three directories are needed for that form.
 
 ## Requirements
 
@@ -44,21 +45,19 @@ Here, `mask` is the DataArray loaded from your model data; for example, `bathyme
 
 For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).
 
-Start with your existing `fieldset` and `pset`, and add the mask as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
+Start with your existing `fieldset` and `pset`, and add the mask as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
 
 ### RK2
 
 ```python
 import parcels
 
-from freeze_detector import FreezeDetector
-from freeze_handler.freeze_handler_rk2 import FreezeHandler
+from Combined_Kernels_to_Handle_Frozen_Particles import HandleFrozenParticlesRK2
 
 pset.execute(
     kernels=[
         parcels.kernels.AdvectionRK2_3D,
-        FreezeDetector,
-        FreezeHandler,
+        HandleFrozenParticlesRK2,
     ],
     runtime=runtime,
     dt=dt,
@@ -70,21 +69,32 @@ pset.execute(
 ```python
 import parcels
 
-from freeze_detector import FreezeDetector
-from freeze_handler.freeze_handler_rk4 import FreezeHandler
+from Combined_Kernels_to_Handle_Frozen_Particles import HandleFrozenParticlesRK4
 
 pset.execute(
     kernels=[
         parcels.kernels.AdvectionRK4_3D,
-        FreezeDetector,
-        FreezeHandler,
+        HandleFrozenParticlesRK4,
     ],
     runtime=runtime,
     dt=dt,
 )
 ```
 
-Keep the order **advection → detector → handler**. Place other displacement kernels, such as settling, wind or diffusion, after this sequence. The handler recalculates the native advection contribution; additional displacements applied afterwards are outside its scope.
+### Separate detector and handler
+
+The original kernels remain available. For example, the equivalent RK2 sequence is:
+
+```python
+from freeze_detector import FreezeDetector
+from freeze_handler.freeze_handler_rk2 import FreezeHandler
+
+kernels = [parcels.kernels.AdvectionRK2_3D, FreezeDetector, FreezeHandler]
+```
+
+For RK4, import the handler from `freeze_handler.freeze_handler_rk4` and use `AdvectionRK4_3D`. Pass this list to `pset.execute()` instead of the combined sequence. Use the separate form to record detections before correction, as in the ocean example, or use the detector with your own handling logic. Do not include both forms in the same sequence.
+
+Both forms preserve the order **advection → detector → handler**. Place other displacement kernels, such as settling, wind or diffusion, after this sequence. The handler recalculates the native advection contribution; additional displacements applied afterwards are outside its scope.
 
 No separate preparation function, diagnostic counters or additional particle variables are required. Retain the output settings and surface/domain recovery kernels appropriate to your simulation.
 
@@ -114,7 +124,7 @@ From the repository root, run the tests with `pytest` and the example's plotting
 python -m pytest tests/ -q
 ```
 
-The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 58 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
+The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 58 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. `tests/test_combined_kernels.py` checks that combined and separate execution agree, including failed corrections. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
 
 ## Ocean simulation example
 

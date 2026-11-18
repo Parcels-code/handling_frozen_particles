@@ -4,7 +4,7 @@ Start with a working Parcels v4 simulation containing your velocity `fieldset`, 
 
 ## Make the modules available
 
-Copy the `freeze_detector/` and `freeze_handler/` directories next to your simulation script, including their `__init__.py` files. Keep this structure:
+Copy the following three directories next to your simulation script, including their `__init__.py` files. This provides both the combined and separate kernels:
 
 ```text
 your_simulation.py
@@ -15,6 +15,9 @@ freeze_handler/
     __init__.py
     freeze_handler_rk2.py
     freeze_handler_rk4.py
+Combined_Kernels_to_Handle_Frozen_Particles/
+    __init__.py
+    handle_frozen_particles.py
 ```
 
 ## Provide the mask
@@ -23,9 +26,45 @@ In the examples below, `mask` is your already loaded static nodal mask: an `xarr
 
 Attach the mask to the same `fieldset` used by `pset`. Call `fieldset.add_context("mask", mask)` only once: if you already did this while loading the mask, omit that line from the example.
 
-## Choose the matching integrator and handler
+## Combined kernels
 
-Use **one** of the following examples in place of your existing `pset.execute()` call. Keep your own output arguments and simulation-specific settings when adapting it. The detector is the same in both examples; the handler import changes.
+The combined kernel calls the detector and then the matching handler. Use **one** of the following examples in place of your existing `pset.execute()` call. Keep your own output arguments and simulation-specific settings. The mask is still required.
+
+### RK2
+
+```python
+import parcels
+
+from Combined_Kernels_to_Handle_Frozen_Particles import HandleFrozenParticlesRK2
+
+fieldset.add_context("mask", mask)
+
+pset.execute(
+    kernels=[parcels.kernels.AdvectionRK2_3D, HandleFrozenParticlesRK2],
+    runtime=runtime,
+    dt=dt,
+)
+```
+
+### RK4
+
+```python
+import parcels
+
+from Combined_Kernels_to_Handle_Frozen_Particles import HandleFrozenParticlesRK4
+
+fieldset.add_context("mask", mask)
+
+pset.execute(
+    kernels=[parcels.kernels.AdvectionRK4_3D, HandleFrozenParticlesRK4],
+    runtime=runtime,
+    dt=dt,
+)
+```
+
+## Separate detector and handler
+
+Alternatively, use **one** of the following equivalent sequences. The detector is the same in both examples; the handler import changes. This form lets you insert an observer between detection and correction, as in the ocean example. You can also use the detector without these handlers if you supply your own handling logic. Do not add the combined kernel to a sequence that already contains the detector and handler.
 
 ### RK2
 
@@ -71,7 +110,7 @@ pset.execute(
 
 ## Keep the kernel order
 
-Use **advection → detector → handler**. The detector examines the proposed endpoint before Parcels applies the displacement. The handler recalculates flagged steps with the corresponding native integrator; pairing an RK2 handler with RK4 advection, or the reverse, is not supported.
+Use **advection → combined kernel**, or **advection → detector → handler**. Both execute detection before correction. The detector examines the proposed endpoint before Parcels applies the displacement. The handler recalculates flagged steps with the corresponding native integrator; pairing an RK2 handler with RK4 advection, or the reverse, is not supported.
 
 Place additional movement kernels, such as settling, wind or diffusion, after this sequence. Their contributions are not corrected by the freeze handler and can still move a particle into a non-wet cell. Retain the surface/domain recovery appropriate to your simulation; these kernels do not impose a boundary policy or delete particles.
 
