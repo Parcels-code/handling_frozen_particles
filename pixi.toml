@@ -1,7 +1,7 @@
 [workspace]
 name = "handling_frozen_particles"
 channels = ["conda-forge"]
-platforms = ["linux-64"]
+platforms = ["win-64", "linux-64", "osx-64", "osx-arm64"]
 requires-pixi = ">=0.78.0"
 
 [dependencies]
