@@ -21,7 +21,7 @@ Keep the complete `src/` directory, including `__init__.py`, next to your simula
 
 ## Requirements
 
-The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration follows the Parcels `main` branch; `pixi.lock` records the exact revision installed. The test suite was last verified on 19 November 2026 with Python **3.14.7** and Parcels **4.0.4.dev7**, at commit [`6befcc70`](https://github.com/Parcels-code/Parcels/commit/6befcc7005014dd9e97f438137d4ef71a8b4770a).
+The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration follows the Parcels `main` branch; `pixi.lock` records the exact revision installed. The kernel tests were last verified on 23 November 2026 with Python **3.14.7** and Parcels **4.0.4.dev7**, at commit [`6befcc70`](https://github.com/Parcels-code/Parcels/commit/6befcc7005014dd9e97f438137d4ef71a8b4770a).
 
 ### Field and timestep requirements
 
@@ -118,19 +118,17 @@ Detection checks proposed endpoints in each coordinate's storage precision. Corr
 
 ## Run the tests
 
-From the repository root, run the tests with `pytest` and the example's plotting and Parquet dependencies available. A reproducible environment is described in the [example guide](examples/README.md#reproduce-the-tested-environment):
+From the repository root, run the tests with Parcels, NumPy, xarray and `pytest` available. A reproducible environment is described in the [example guide](examples/README.md#optional-pixi-environment):
 
 ```bash
 python -m pytest tests/ -q
 ```
 
-The tests use small synthetic fields and require no Copernicus credentials or data downloads. The 58 kernel cases in `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. `tests/test_combined_kernels.py` checks that combined and separate execution agree, including failed corrections. Additional checks in `tests/test_example_rk4.py` cover the example's event recording and animation.
+The tests use small synthetic fields and require no Copernicus credentials or data downloads. `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. `tests/test_combined_kernels.py` checks that combined and separate execution agree, including failed corrections. `tests/test_example_rk4.py` checks the notebook's event recording and output times without running the ocean simulation.
 
 ## Ocean simulation example
 
-See [Near-bottom RK4 simulation and animation](examples/README.md) for a Copernicus Marine example using these kernels and a script that animates its trajectories and detector activations. The command-line script defaults to six months; its raw results are not included in the repository.
-
-The [Jupyter notebook](examples/simulation_rk4.ipynb) runs for three months (1 January–1 April 2025) and presents the simulation, figures and animation together, with explanations between the code cells.
+The executed [Jupyter notebook](examples/simulation_rk4.ipynb) contains a three-month Copernicus Marine simulation (1 January–1 April 2025), figures and an animation of trajectories and detector activations. Read the [example guide](examples/README.md) for requirements and rerun instructions. Figures and video are embedded in the notebook; raw simulation outputs are excluded from Git.
 
 ## Contact
 

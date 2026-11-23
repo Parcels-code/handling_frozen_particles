@@ -118,22 +118,14 @@ Only particles flagged by the detector are passed to correction. If correction e
 
 ## Retry the ocean example after a failed start
 
-The [included ocean example](../examples/README.md) creates its output directory before opening the Copernicus datasets. An authentication or network failure can therefore leave that directory in place, even if no particle steps were completed. Running the same command again then raises `FileExistsError`, because the example refuses to overwrite an existing directory.
+The [ocean notebook](../examples/simulation_rk4.ipynb) refuses to overwrite an existing output directory. A failure after the simulation cell creates that directory can leave partial results behind. An earlier authentication or input-loading failure may happen before the directory exists.
 
-Resolve the original error first. For an authentication problem, configure your Copernicus Marine credentials with:
+Resolve the original error first. For an authentication problem, configure your Copernicus Marine credentials as described in the [mask-loading tutorial](load_mask_copernicus_marine.md).
 
-```bash
-pixi run --locked copernicusmarine login
+Restart the notebook kernel to clear the previous particle set and open streams. In the configuration cell, choose a new output directory, for example:
+
+```python
+OUTPUT = examples / "results" / "notebook_rk4_retry"
 ```
 
-Then restart from the repository root with a new, unused output path:
-
-```bash
-pixi run --locked simulate-rk4 --output examples/results/rk4_retry
-```
-
-This starts the simulation from the beginning; it does not resume the failed attempt. Keep the earlier directory if you need to inspect its partial output. After the new run completes, pass the same directory to the animation:
-
-```bash
-pixi run --locked -e animation animate --input examples/results/rk4_retry
-```
+Run the cells in order from the beginning. This starts a new simulation; it does not resume the failed attempt. Keep the previous directory if you need its partial results. The plotting and animation cells use the same `OUTPUT` automatically.
