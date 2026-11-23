@@ -32,11 +32,11 @@ Existing output directories are not overwritten. For a repeat run, change `OUTPU
 
 ## Read the figures and animation
 
-Particles are cyan. Each detector activation adds a red marker at the **start of the flagged step**; it stays at that position as the particle continues moving. Repeated activations remain separate events, including those from particles deleted later. A red marker is neither a permanently frozen particle nor proof that correction succeeded; handler failures still emit warnings.
+Particles are cyan dots. Each detector activation adds a red marker at the **start of the flagged step**; it stays at that position as the particle continues moving (repeated activations remain separate events). A red marker is neither a permanently frozen particle nor proof that correction succeeded, but just a sign of detector activation. You can check whether any particles are frozen in dry cells by examining their final positions in the Parquet file: **remember that once a particle enters a dry cell, it cannot leave it, and therefore remains at that position until the end of the simulation.**
 
-The plot covers the release region, while the title counts particles in the full study domain. The animation shows one saved position every three simulated hours at 24 frames per second, without inserting intermediate positions; the final saved frame is always included. The three-month run produces about 30 seconds of video. All detector activations are retained: events between displayed frames appear in the next frame and remain visible afterwards. Bathymetry uses discrete `cmocean.deep` colours; map cells are grey only when all four surface corners are non-wet.
+The animation shows one saved position every three simulated hours at 24 frames per second, the three-month run produces about 30 seconds of video.
 
-Surface recovery and deletion of particles leaving the study domain are choices made by this example. They are separate from the reusable freeze kernels. The notebook explains the kernel order and why its event recorder sits between detector and handler.
+Surface recovery and deletion of particles leaving the study domain are choices made by this example: they are separate from the reusable freeze kernels.
 
 ## Optional Pixi environment
 
