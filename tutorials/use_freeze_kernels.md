@@ -24,7 +24,7 @@ Attach the mask to the same `fieldset` used by `pset`. Call `fieldset.add_contex
 
 ## Combined kernels
 
-The combined kernel calls the detector and then the matching handler. Use **one** of the following examples in place of your existing `pset.execute()` call. Keep your own output arguments and simulation-specific settings. The mask is still required.
+The combined kernel calls the detector and then the matching handler. Use **one** of the following examples in place of your existing `pset.execute()` call. Keep your own output arguments and simulation-specific settings.
 
 ### RK2
 
@@ -60,7 +60,8 @@ pset.execute(
 
 ## Separate detector and handler
 
-Alternatively, use **one** of the following equivalent sequences. The detector is the same in both examples; the handler import changes. This form lets you insert an observer between detection and correction, as in the ocean example. You can also use the detector without these handlers if you supply your own handling logic. Do not add the combined kernel to a sequence that already contains the detector and handler.
+Alternatively, use **one** of the following equivalent sequences. The detector is the same in both examples; the handler import changes (for RK2 or RK4). This form lets you insert an observer between detection and correction, as in the ocean example. **You can use the detector without these handlers, if you supply your own handling logic.** 
+Do not add the combined kernel to a sequence that already contains the detector and handler.
 
 ### RK2
 
@@ -106,15 +107,16 @@ pset.execute(
 
 ## Keep the kernel order
 
-Use **advection → combined kernel**, or **advection → detector → handler**. Both execute detection before correction. The detector examines the proposed endpoint before Parcels applies the displacement. The handler recalculates flagged steps with the corresponding native integrator; pairing an RK2 handler with RK4 advection, or the reverse, is not supported.
+Use **advection → combined kernel**, or **advection → detector → handler**. Both execute detection before correction. The detector examines the proposed endpoint before Parcels applies the displacement. The handler recalculates flagged steps with the corresponding native integrator.
 
-Place additional movement kernels, such as settling, wind or diffusion, after this sequence. Their contributions are not corrected by the freeze handler and can still move a particle into a non-wet cell. Retain the surface/domain recovery appropriate to your simulation; these kernels do not impose a boundary policy or delete particles.
+**Place additional movement kernels, such as settling, wind or diffusion, after this sequence.**
+Their contributions are not corrected by the freeze handler and can still move a particle into a non-wet cell. Retain the surface/domain recovery appropriate to your simulation; these kernels do not impose a boundary policy or delete particles.
 
 ## What happens during execution
 
-The detector prepares the cell classification on its first call and reuses it afterwards. No preparation kernel, extra particle variables or diagnostic counters are required. Keep the mask and grid unchanged.
-
-Only particles flagged by the detector are passed to correction. If correction exhausts its work limits or cannot produce a valid endpoint in the particle's storage precision, the handler emits a `RuntimeWarning` identifying the particle and retains its original displacement. Such a particle may still enter a non-wet cell; correction is not guaranteed in every case. See the [scope and limitations](../README.md#scope-and-limitations).
+The detector prepares the cell classification on its first call and reuses it afterwards.
+Only particles flagged by the detector are passed to correction (handler).
+If correction exhausts its work limits or cannot produce a valid endpoint in the particle's storage precision, the handler emits a `RuntimeWarning` identifying the particle and retains its original displacement (so, it will end in a dry cell, becoming a frozen particle). See the [scope and limitations](../README.md#scope-and-limitations).
 
 ## Retry the ocean example after a failed start
 
