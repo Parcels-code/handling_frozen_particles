@@ -1,5 +1,7 @@
 # Near-bottom RK4 simulation and animation
 
+This example shows how the freeze detector and RK4 handler identify proposed endpoints in non-wet cells and recalculate the affected advection steps to prevent numerical freezing near complex seabed boundaries. The executed notebook simulates the three-month trajectories of 10,000 near-bottom particles using Copernicus Marine velocity fields and visualizes both particle motion and detector activations.
+
 Open [simulation_rk4.ipynb](simulation_rk4.ipynb). This is the complete example: simulation, detector-event recording, figures and animation are in the same notebook. Saved figures and video can be viewed without rerunning the simulation; video playback requires Jupyter or VS Code.
 
 ## Configuration
@@ -40,7 +42,7 @@ Surface recovery and deletion of particles leaving the study domain are choices 
 
 ## Optional Pixi environment
 
-The repository provides `pixi.toml` and `pixi.lock` for **64-bit Linux (`linux-64`)**. With Pixi 0.78.0 or newer, run from the repository root:
+The repository provides `pixi.toml` and `pixi.lock` for 64-bit Windows (`win-64`), 64-bit Linux (`linux-64`), Intel macOS (`osx-64`) and Apple silicon macOS (`osx-arm64`). With Pixi 0.78.0 or newer, run from the repository root:
 
 ```bash
 pixi install --locked
