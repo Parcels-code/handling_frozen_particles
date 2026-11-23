@@ -1,5 +1,0 @@
-.pixi/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-examples/results/
