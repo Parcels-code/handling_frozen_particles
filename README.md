@@ -2,8 +2,11 @@
 
 Parcels kernels for detecting and correcting numerical steps that would place a particle in a non-wet cell, during advection steps near the seabed or a coastline.
 
-Several Copernicus Marine products provide velocity fields on three-dimensional A-grids, with missing values (NaNs) at non-wet (dry) nodes. To enable velocity interpolation in marine boundary cells, Parcels replaces these NaNs with zeros. This results in a zero interpolated velocity inside dry cells (cells whose eight corner nodes are non-wet).
-Particles whose integration-step endpoints fall within these dry cells remain indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells.
+**How can interactions with dry boundaries cause particles to become numerically frozen?**
+
+Several Copernicus Marine products provide velocity fields on three-dimensional A-grids, with missing velocity values (NaNs) at non-wet (dry) nodes. To enable velocity interpolation in marine boundary cells, Parcels replaces these NaNs with zeros. This results in a zero interpolated velocity inside dry cells (cells whose eight corner nodes are non-wet).
+A particle whose integration-step endpoint fall within a dry cell remains indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells, causing a frozen particle.
+
 Our kernels detect these problematic endpoints before the displacement is applied and recalculate the RK step using smaller timesteps to find a valid endpoint in a marine cell.
 
 A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers recalculate the step with the corresponding integrator. Use **HandleFrozenParticlesRK2** or **HandleFrozenParticlesRK4** to call the detector and matching handler together, or keep them separate for more flexibility.
@@ -43,7 +46,7 @@ Here, `mask` is the DataArray loaded from your model data; for example, `bathyme
 
 ## Usage
 
-For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).
+**For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).**
 
 Start with your existing `fieldset` and `pset`, and add the mask as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
 
@@ -94,16 +97,14 @@ kernels = [parcels.kernels.AdvectionRK2_3D, FreezeDetector, FreezeHandler]
 
 For RK4, import the handler from `src.freeze_handler_rk4` and use `AdvectionRK4_3D`. Pass this list to `pset.execute()` instead of the combined sequence. Use the separate form to record detections before correction, as in the ocean example, or use the detector with your own handling logic. Do not include both forms in the same sequence.
 
-Both forms preserve the order **advection → detector → handler**. Place other displacement kernels, such as settling, wind or diffusion, after this sequence. The handler recalculates the native advection contribution; additional displacements applied afterwards are outside its scope.
-
-No separate preparation function, diagnostic counters or additional particle variables are required. Retain the output settings and surface/domain recovery kernels appropriate to your simulation.
+Both forms preserve the order **advection → detector → handler**. **Place other displacement kernels, such as settling, wind or diffusion, after this sequence.** The handler recalculates the native advection contribution; additional displacements applied afterwards are outside its scope.
 
 ## How it works
 
-The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** (1–7/8), or **non-wet** (0/8).
+The variable mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** (1–7/8), or **non-wet** (0/8).
 
-1. **Detect.** After advection, the detector checks whether a particle starting in a mixed cell has a proposed endpoint in a 0/8 cell. It leaves the particle's position and displacement unchanged.
-2. **Correct.** For flagged particles only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
+1. **Detect.** After advection, the detector checks whether a particle starting in a mixed cell has a proposed endpoint in a 0/8 cell (dry cell). It leaves the particle's position and displacement unchanged.
+2. **Correct.** For flagged particles (by the detector) only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
 3. **Apply.** The handler replaces the flagged displacement only after completing the interval and checking that the endpoint, including rounding to the particle's storage precision, remains inside the grid in a cell with at least one wet node. Other particles and the simulation timestep are unchanged.
 
 ## Scope and limitations
@@ -111,8 +112,7 @@ The mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** 
 - For computational efficiency, the detector targets **mixed-to-0/8 entries**. It does not recover particles already in a non-wet cell or diagnose every form of low mobility.
 - Correction checks substep endpoints. It does not ensure that every internal RK evaluation or the path between endpoints remains in wet or mixed cells. Avoiding numerical freezing does not establish physical trajectory accuracy or prescribe a seabed boundary condition.
 - The kernels retain the velocity interpolation method configured in your `FieldSet`. They do not select or modify the slip condition.
-- Correction is bounded by 60 timestep halvings and 2,048 RK trials per flagged particle. If these limits are exhausted, temporal progress becomes unrepresentable, or the final rounded endpoint is invalid, the handler issues a `RuntimeWarning` and retains the **complete original displacement**. That particle can therefore still enter a 0/8 cell. Unexpected errors are raised rather than silently ignored.
-- Surface recovery and treatment of particles leaving the domain remain part of the simulation. Grid exits are distinct from non-wet cells. Curvilinear, staggered, nested and periodically wrapped grids, and backward integration, are outside the current supported scope.
+- Correction is bounded by 60 timestep halvings and 2,048 RK trials per flagged particle. If these limits are exhausted, or temporal progress becomes unrepresentable, or the final rounded endpoint is invalid, the handler issues a `RuntimeWarning` and retains the **complete original displacement**. That particle can therefore still enter a 0/8 cell (becoming indefinitely frozen) if the handler fails.
 
 Detection checks proposed endpoints in each coordinate's storage precision. Correction uses float64 temporary particles and checks the final displacement in the original particle's storage precision. The included ocean example uses float64 coordinates and displacements; synthetic checks also cover float32 endpoint rounding.
 
@@ -136,4 +136,4 @@ For questions, bug reports or suggestions, open an [issue in this repository](ht
 
 ## Citation
 
-If you use these kernels in your work, cite the [Handling frozen particles repository](https://github.com/Parcels-code/handling_frozen_particles) and specify the commit you used. Include the repository URL and commit identifier so readers can locate the same code.
+If you use these kernels in your work, cite the [Handling frozen particles repository](https://github.com/Parcels-code/handling_frozen_particles)
