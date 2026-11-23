@@ -34,7 +34,7 @@ Existing output directories are not overwritten. For a repeat run, change `OUTPU
 
 Particles are cyan dots. Each detector activation adds a red marker at the **start of the flagged step**; it stays at that position as the particle continues moving (repeated activations remain separate events). A red marker is neither a permanently frozen particle nor proof that correction succeeded, but just a sign of detector activation; you can always check whether any particle is frozen (ended in dry cell) by examining the final positions in the Parquet file: **remember that once a particle enters a dry cell, it cannot leave it, and therefore remains at that position until the end of the simulation.**
 
-The animation shows one saved position every three simulated hours at 24 frames per second, the three-month run produces about 30 seconds of video.
+The animation shows one saved position every three simulated hours at 24 frames per second. The three-month run produces about 30 seconds of video.
 
 Surface recovery and deletion of particles leaving the study domain are choices made by this example: they are separate from the reusable freeze kernels.
 

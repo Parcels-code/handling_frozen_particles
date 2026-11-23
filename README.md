@@ -104,7 +104,7 @@ Both forms preserve the order **advection → detector → handler**. **Place ot
 The variable mask classifies cells by their eight corner nodes: **wet** (8/8), **mixed** (1–7/8), or **non-wet** (0/8).
 
 1. **Detect.** After advection, the detector checks whether a particle starting in a mixed cell has a proposed endpoint in a 0/8 cell (dry cell). It leaves the particle's position and displacement unchanged.
-2. **Correct.** For flagged particles (by the detector) only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
+2. **Correct.** For particles flagged by the detector only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
 3. **Apply.** The handler replaces the flagged displacement only after completing the interval and checking that the endpoint, including rounding to the particle's storage precision, remains inside the grid in a cell with at least one wet node. Other particles and the simulation timestep are unchanged.
 
 ## Scope and limitations
@@ -113,6 +113,7 @@ The variable mask classifies cells by their eight corner nodes: **wet** (8/8), *
 - Correction checks substep endpoints. It does not ensure that every internal RK evaluation or the path between endpoints remains in wet or mixed cells. Avoiding numerical freezing does not establish physical trajectory accuracy or prescribe a seabed boundary condition.
 - The kernels retain the velocity interpolation method configured in your `FieldSet`. They do not select or modify the slip condition.
 - Correction is bounded by 60 timestep halvings and 2,048 RK trials per flagged particle. If these limits are exhausted, or temporal progress becomes unrepresentable, or the final rounded endpoint is invalid, the handler issues a `RuntimeWarning` and retains the **complete original displacement**. That particle can therefore still enter a 0/8 cell (becoming indefinitely frozen) if the handler fails.
+- Curvilinear, staggered, nested and periodically wrapped grids are outside the current supported scope.
 
 Detection checks proposed endpoints in each coordinate's storage precision. Correction uses float64 temporary particles and checks the final displacement in the original particle's storage precision. The included ocean example uses float64 coordinates and displacements; synthetic checks also cover float32 endpoint rounding.
 
