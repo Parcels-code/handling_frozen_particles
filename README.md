@@ -24,7 +24,7 @@ Keep the complete `src/` directory, including `__init__.py`, next to your simula
 
 ## Requirements
 
-The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration follows the Parcels `main` branch; `pixi.lock` records the exact revision installed. The kernel tests were last verified on 23 November 2026 with Python **3.14.7** and Parcels **4.0.4.dev7**, at commit [`6befcc70`](https://github.com/Parcels-code/Parcels/commit/6befcc7005014dd9e97f438137d4ef71a8b4770a).
+The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration installs Parcels **4.0.3 or newer** from conda-forge; `pixi.lock` records the exact resolved package versions. The kernel tests were last verified on 24 November 2026 with Python **3.14.7** and Parcels **4.0.3**.
 
 ### Field and timestep requirements
 

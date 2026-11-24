@@ -28,7 +28,7 @@ The notebook writes to `examples/results/notebook_rk4/` by default:
 | `bathymetry.nc` | Seabed depth and surface mask used for plotting |
 | `animation_rk4_24fps.mp4` | Animation sampled from the saved hourly positions |
 
-The installed Parcels version and available Git revision are printed in the notebook and saved in the Parquet metadata. Raw outputs are excluded from Git; the notebook retains its displayed figures and embedded video.
+The installed Parcels version and, when available, its Git revision are printed in the notebook and saved in the Parquet metadata. Raw outputs are excluded from Git; the notebook retains its displayed figures and embedded video.
 
 Existing output directories are not overwritten. For a repeat run, change `OUTPUT` and restart the notebook kernel before running all cells again. See [retry after a failed run](../tutorials/use_freeze_kernels.md#retry-the-ocean-example-after-a-failed-start).
 
@@ -51,7 +51,7 @@ pixi run --locked test
 
 Then select `.pixi/envs/default/bin/python` as the notebook kernel. Tests use small synthetic fields and do not require Copernicus credentials or ocean-data downloads.
 
-The manifest follows Parcels `main`; the lock file records the exact installed revision. Normal runs retain that revision. To update Parcels deliberately and check the kernels:
+The manifest requires Parcels **4.0.3 or newer** from conda-forge; the lock file records the exact resolved package versions. Normal runs retain those locked versions. To update Parcels deliberately and check the kernels:
 
 ```bash
 pixi update --environment default parcels
