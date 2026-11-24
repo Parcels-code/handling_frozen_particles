@@ -1,0 +1,48 @@
+# This CITATION.cff file was generated with cffinit.
+# Visit https://bit.ly/cffinit to generate yours today!
+
+cff-version: 1.2.0
+title: Handling frozen particles
+message: >-
+  If you use this software, please cite it using the
+  metadata from this file.
+type: software
+authors:
+  - given-names: Paolo
+    family-names: Bellino Pasquali
+    email: paolobellinopasquali@gmail.com
+    affiliation: Sapienza University of Rome
+    orcid: 'https://orcid.org/0009-0008-6272-6348'
+  - given-names: Erik
+    name-particle: van
+    family-names: Sebille
+    email: e.vansebille@uu.nl
+    affiliation: Utrecht University
+    orcid: 'https://orcid.org/0000-0003-2041-0704'
+repository-code: 'https://github.com/Parcels-code/handling_frozen_particles'
+abstract: >-
+  Handling frozen particles provides Parcels kernels that
+  detect and correct numerical advection steps whose
+  endpoints fall in non-wet cells near the seabed or
+  coastlines. In three-dimensional A-grid velocity fields,
+  Parcels replaces missing velocity values at non-wet nodes
+  with zeros to support interpolation in marine boundary
+  cells. Consequently, the interpolated velocity is zero
+  throughout a cell whose eight corner nodes are non-wet. If
+  an integration-step endpoint enters such a cell,
+  subsequent advection steps produce no displacement and the
+  particle remains numerically frozen. A detector identifies
+  these problematic endpoints before the displacement is
+  applied; matching RK2 and RK4 handlers then recompute
+  flagged steps using smaller timesteps and assign valid
+  endpoints in wet or mixed cells. The repository includes
+  reusable kernels, tests, tutorials and a Copernicus Marine
+  example.
+keywords:
+  - Parcels
+  - Lagrangian particle tracking
+  - Runge-Kutta advection
+  - Boundary interactions
+  - Numerical freezing
+  - Stuck particles
+license: MIT

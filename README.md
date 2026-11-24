@@ -137,4 +137,6 @@ For questions, bug reports or suggestions, open an [issue in this repository](ht
 
 ## Citation
 
-If you use these kernels in your work, cite the [Handling frozen particles repository](https://github.com/Parcels-code/handling_frozen_particles)
+If you use these kernels in your work, please cite **Handling frozen particles** using the metadata in [`CITATION.cff`](CITATION.cff). GitHub uses this file to provide formatted APA and BibTeX citations through **Cite this repository**.
+
+These kernels use the Parcels framework. Please also cite Parcels following its [official citation metadata](https://github.com/Parcels-code/Parcels/blob/main/CITATION.cff).
