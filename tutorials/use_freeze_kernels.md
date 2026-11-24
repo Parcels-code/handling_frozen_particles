@@ -13,7 +13,7 @@ src/
     freeze_detector.py
     freeze_handler_rk2.py
     freeze_handler_rk4.py
-    DetectHandle_Frozen_Particles.py
+    handle_frozen_particles.py
 ```
 
 ## Provide the mask

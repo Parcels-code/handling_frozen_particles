@@ -18,7 +18,7 @@ A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers 
 | `src/freeze_detector.py` | Common `FreezeDetector` and cell classification |
 | `src/freeze_handler_rk2.py` | `FreezeHandler` for `AdvectionRK2_3D` |
 | `src/freeze_handler_rk4.py` | `FreezeHandler` for `AdvectionRK4_3D` |
-| `src/DetectHandle_Frozen_Particles.py` | Combined `HandleFrozenParticlesRK2` and `HandleFrozenParticlesRK4` kernels |
+| `src/handle_frozen_particles.py` | Combined `HandleFrozenParticlesRK2` and `HandleFrozenParticlesRK4` kernels |
 
 Keep the complete `src/` directory, including `__init__.py`, next to your simulation script. Alternatively, make its parent directory available on Python's import path. This directory provides both the combined and separate kernels.
 
