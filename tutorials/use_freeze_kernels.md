@@ -131,17 +131,3 @@ The detector prepares the cell classification on its first call and reuses it af
 Only particles flagged by the detector are passed to correction (handler).
 The per-particle `freeze_flag` array is boolean and aligned with the particle arrays; it does not contain particle IDs. An observer placed after the detector and before the handler can read it with `np.flatnonzero(particles.freeze_flag)`.
 If correction exhausts its work limits or cannot produce a valid endpoint in the particle's storage precision, the handler emits a `RuntimeWarning` identifying the particle and retains its original displacement (so, it will end in a dry cell, becoming a frozen particle). See the [scope and limitations](../README.md#scope-and-limitations).
-
-## Retry the ocean example after a failed start
-
-The [ocean notebook](../examples/simulation_rk4.ipynb) refuses to overwrite an existing output directory. A failure after the simulation cell creates that directory can leave partial results behind. An earlier authentication or input-loading failure may happen before the directory exists.
-
-Resolve the original error first. For an authentication problem, configure your Copernicus Marine credentials as described in the [mask-loading tutorial](load_mask_copernicus_marine.md).
-
-Restart the notebook kernel to clear the previous particle set and open streams. In the configuration cell, choose a new output directory, for example:
-
-```python
-OUTPUT = examples / "results" / "notebook_rk4_retry"
-```
-
-Run the cells in order from the beginning. This starts a new simulation; it does not resume the failed attempt. Keep the previous directory if you need its partial results. The plotting and animation cells use the same `OUTPUT` automatically.

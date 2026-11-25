@@ -14,7 +14,7 @@ Rerunning requires Copernicus Marine credentials, network access and time for co
 
 1. Open the repository in VS Code or Jupyter and select a Python environment with Parcels v4, Copernicus Marine, Matplotlib, cmocean, Pillow, PyArrow and IPython. The optional Pixi environment below provides these dependencies and a notebook kernel.
 2. Configure Copernicus Marine credentials if needed, following the [mask-loading tutorial](../tutorials/load_mask_copernicus_marine.md).
-3. Open the notebook with its working directory set to the repository root or `examples/`. Check the configuration, choose an unused `OUTPUT` directory and run the cells in order.
+3. Open the notebook with its working directory set to the repository root or `examples/`. Check the configuration, choose the `OUTPUT` directory and run the cells in order.
 
 The animation cell uses [Pixi](https://pixi.sh/latest/installation/) to obtain and cache FFmpeg 7.1.1. Pixi must be available even when using your own Python environment for this notebook; its first FFmpeg invocation requires internet access. The reusable freeze kernels themselves do not require Pixi.
 
@@ -30,7 +30,7 @@ The notebook writes to `examples/results/notebook_rk4/` by default:
 
 The installed Parcels version and, when available, its Git revision are printed in the notebook and saved in the Parquet metadata. The detector's internal `freeze_flag` is not written to the Parquet file; detector activations are recorded separately in `detector_events.csv`. Raw outputs are excluded from Git; the notebook retains its displayed figures and embedded video.
 
-Existing output directories are not overwritten. For a repeat run, change `OUTPUT` and restart the notebook kernel before running all cells again. See [retry after a failed run](../tutorials/use_freeze_kernels.md#retry-the-ocean-example-after-a-failed-start).
+An existing `OUTPUT` directory can be reused. The simulation cell replaces the bathymetry, detector-event, trajectory and frame-time files; rerunning the animation cell replaces the video. Restart the notebook kernel before running the complete example again.
 
 ## Read the figures and animation
 
