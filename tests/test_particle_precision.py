@@ -36,6 +36,7 @@ def precision_case(rk, axis="x", dtype=np.float32, displacement_dtype=None):
                 variable.dtype = np.dtype(displacement_dtype)
     xyz = {name: np.full(3, 0.5) for name in "xyz"}
     xyz[axis] = [np.nextafter(np.float32(1), np.float32(2)), 1.125, 1.125]
+    pclass = pclass.add_variable(detector.FreezeFlag)
     p = parcels.ParticleSet(fs, pclass=pclass, **xyz, t=np.datetime64("2000-01-01"))
     p.dt[:] = 1.0
     return detector, handler, fs, p
@@ -66,6 +67,7 @@ def test_detector_matches_stored_endpoint_near_internal_face(rk, axis, coordinat
             variable.dtype = np.dtype(displacement_dtype)
     xyz = {name: [0.5, 0.5, 0.5] for name in "xyz"}
     xyz[axis] = [np.nextafter(np.float32(1), np.float32(2)), 1.125, 1.125]
+    pclass = pclass.add_variable(detector.FreezeFlag)
     p = parcels.ParticleSet(fs, pclass=pclass, **xyz, t=np.datetime64("2000-01-01"))
     p.dt[:] = 1.0
     view = p[np.array([True, False, True])]
@@ -83,13 +85,13 @@ def test_detector_matches_stored_endpoint_near_internal_face(rk, axis, coordinat
     if coordinate_dtype == np.float32:
         assert getattr(baseline, axis)[0] == 1.0
         expected_cells = [detector.NON_WET, detector.MIXED, detector.MIXED]
-        expected_flags = [0]
+        expected_flags = [True, False]
     else:
         assert getattr(baseline, axis)[0] > 1.0
         expected_cells = [detector.MIXED] * 3
-        expected_flags = []
+        expected_flags = [False, False]
     np.testing.assert_array_equal(detector.cell_types(fs, baseline.x, baseline.y, baseline.z), expected_cells)
-    np.testing.assert_array_equal(fs.freeze_flagged_indices, expected_flags)
+    np.testing.assert_array_equal(view.freeze_flag, expected_flags)
     for name, values in before.items():
         np.testing.assert_array_equal(getattr(p, name), values)
 
@@ -102,7 +104,7 @@ def test_rounded_dry_correction_warns_without_affecting_other_particles(rk, axis
     view = p[np.array([True, False, True])]
     getattr(parcels.kernels, f"AdvectionRK{rk}_3D")(view, fs)
     detector.FreezeDetector(view, fs)
-    np.testing.assert_array_equal(fs.freeze_flagged_indices, [0, 1])
+    np.testing.assert_array_equal(view.freeze_flag, [True, True])
     before = {
         name: np.asarray(getattr(p, name)).copy()
         for name in ("x", "y", "z", "dx", "dy", "dz", "t", "dt", "state", "ei")
@@ -167,6 +169,7 @@ def test_each_axis_uses_its_own_storage_precision(rk, monkeypatch):
     for variable in pclass.variables:
         if variable.name in dtypes:
             variable.dtype = np.dtype(dtypes[variable.name])
+    pclass = pclass.add_variable(detector.FreezeFlag)
     p = parcels.ParticleSet(fs, pclass=pclass, x=[1.125], y=[0.5], z=[0.5], t=np.datetime64("2000-01-01"))
     checked = []
     classify = handler.cell_types
@@ -212,8 +215,9 @@ def test_float64_near_face_is_still_accepted(rk):
 def test_default_particle_execute_reports_rounding_failure(rk):
     detector, handler, fs, _ = precision_case(rk)
     x = np.nextafter(np.float32(1), np.float32(2))
-    p = parcels.ParticleSet(fs, x=[x], y=[0.5], z=[0.5], t=np.datetime64("2000-01-01"))
-    baseline = parcels.ParticleSet(fs, x=[x], y=[0.5], z=[0.5], t=np.datetime64("2000-01-01"))
+    pclass = parcels.Particle.add_variable(detector.FreezeFlag)
+    p = parcels.ParticleSet(fs, pclass=pclass, x=[x], y=[0.5], z=[0.5], t=np.datetime64("2000-01-01"))
+    baseline = parcels.ParticleSet(fs, pclass=pclass, x=[x], y=[0.5], z=[0.5], t=np.datetime64("2000-01-01"))
     native = getattr(parcels.kernels, f"AdvectionRK{rk}_3D")
     baseline.execute(native, runtime=1.0, dt=1.0, verbose_progress=False)
     with pytest.warns(RuntimeWarning, match="Original displacement retained"):

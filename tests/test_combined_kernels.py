@@ -22,7 +22,7 @@ def test_combined_matches_separate_kernels(rk, case, monkeypatch):
                 for name in ("x", "y", "z", "dx", "dy", "dz", "t", "dt", "state", "ei")
             }
         )
-        steps[-1]["flagged"] = fieldset.freeze_flagged_indices.copy()
+        steps[-1]["flagged"] = np.flatnonzero(particles.freeze_flag)
 
     runs = []
     for use_combined in (False, True):

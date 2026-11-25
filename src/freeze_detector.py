@@ -6,6 +6,18 @@ import parcels
 from parcels._core.index_search import LEFT_OUT_OF_BOUNDS, RIGHT_OUT_OF_BOUNDS
 
 NON_WET, MIXED, WET, OUTSIDE = 0, 1, 2, 3
+FreezeFlag = parcels.Variable("freeze_flag", dtype=np.bool_, initial=False, to_write=False)
+
+
+def _freeze_flags(particles):
+    """Return per-particle freeze flags or explain the required particle setup."""
+    try:
+        return particles.freeze_flag
+    except (AttributeError, KeyError) as error:
+        raise AttributeError(
+            "Particle class must define the 'freeze_flag' Variable before creating "
+            "the ParticleSet; add it with pclass.add_variable(FreezeFlag)"
+        ) from error
 
 
 def cell_types(fieldset, x, y, z):
@@ -35,12 +47,17 @@ def cell_types(fieldset, x, y, z):
 def FreezeDetector(particles, fieldset):
     """Flag proposed mixed-to-non-wet entries without altering the trajectory.
 
+    Requires the particle class to contain ``FreezeFlag``. The flag is reset
+    for the received particle view at the beginning of every call.
     Requires fieldset.mask: a static xarray.DataArray with depth, latitude and
     longitude coordinates matching the velocity grid; 1 = wet, 0 = non-wet.
     The cell classification is built on first use and retained in the FieldSet.
     Keep the mask and grid unchanged for the lifetime of this classification.
     Grid exits and existing particle errors are left to the simulation.
     """
+    freeze_flag = _freeze_flags(particles)
+    freeze_flag[:] = False
+
     grid = fieldset.U.grid
     if not hasattr(fieldset, "freeze_cell_type"):
         mask = fieldset.mask.transpose("depth", "latitude", "longitude")
@@ -78,7 +95,6 @@ def FreezeDetector(particles, fieldset):
         fieldset.freeze_cell_type = table.ravel()
 
     # Advection/recovery proposed dx/dy/dz; x/y/z still hold the starting position.
-    fieldset.freeze_flagged_indices = np.empty(0, dtype=np.int64)
     cell_type = fieldset.freeze_cell_type
 
     # 1. Select particle-array indices; leave error states to recovery kernels.
@@ -142,5 +158,5 @@ def FreezeDetector(particles, fieldset):
     destination_type = cell_types(fieldset, x_end[cell_changed], y_end[cell_changed], z_end[cell_changed])
     selected = selected[destination_type == NON_WET]
 
-    # 6. Hand only these particle-array indices to the correction kernel.
-    fieldset.freeze_flagged_indices = selected
+    # 6. Mark only these particles for the correction kernel.
+    freeze_flag[selected] = True

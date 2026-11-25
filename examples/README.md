@@ -28,7 +28,7 @@ The notebook writes to `examples/results/notebook_rk4/` by default:
 | `bathymetry.nc` | Seabed depth and surface mask used for plotting |
 | `animation_rk4_24fps.mp4` | Animation sampled from the saved hourly positions |
 
-The installed Parcels version and, when available, its Git revision are printed in the notebook and saved in the Parquet metadata. Raw outputs are excluded from Git; the notebook retains its displayed figures and embedded video.
+The installed Parcels version and, when available, its Git revision are printed in the notebook and saved in the Parquet metadata. The detector's internal `freeze_flag` is not written to the Parquet file; detector activations are recorded separately in `detector_events.csv`. Raw outputs are excluded from Git; the notebook retains its displayed figures and embedded video.
 
 Existing output directories are not overwritten. For a repeat run, change `OUTPUT` and restart the notebook kernel before running all cells again. See [retry after a failed run](../tutorials/use_freeze_kernels.md#retry-the-ocean-example-after-a-failed-start).
 

@@ -57,7 +57,7 @@ def test_observer_records_stable_ids_and_start_positions_without_mutation(exampl
     assert [float(v) for v in rows[0][1:]] == [12.0, 1.8, 0.5, 0.5]
     for name, expected in before.items():
         np.testing.assert_array_equal(getattr(p, name), expected)
-    fs.freeze_flagged_indices = np.array([], dtype=np.int64)
+    view.freeze_flag[:] = False
     example.RecordDetectorEvents(view, fs)
     assert len(list(csv.reader(io.StringIO(stream.getvalue())))) == 4
 
@@ -76,6 +76,7 @@ def test_observed_execute_matches_unobserved_positions(example, tmp_path):
             output_file=output,
             verbose_progress=False,
         )
+    assert "freeze_flag" not in pq.ParquetFile(tmp_path / "trajectory.parquet").schema_arrow.names
     for name in ("x", "y", "z", "dx", "dy", "dz", "t", "state"):
         np.testing.assert_array_equal(getattr(p, name), getattr(baseline, name))
     rows = list(csv.reader(io.StringIO(fs.detector_event_stream.getvalue())))

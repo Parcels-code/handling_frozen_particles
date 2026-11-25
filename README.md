@@ -15,7 +15,7 @@ A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers 
 
 | File | Purpose |
 | --- | --- |
-| `src/freeze_detector.py` | Common `FreezeDetector` and cell classification |
+| `src/freeze_detector.py` | Common `FreezeDetector`, reusable `FreezeFlag` declaration and cell classification |
 | `src/freeze_handler_rk2.py` | `FreezeHandler` for `AdvectionRK2_3D` |
 | `src/freeze_handler_rk4.py` | `FreezeHandler` for `AdvectionRK4_3D` |
 | `src/handle_frozen_particles.py` | Combined `HandleFrozenParticlesRK2` and `HandleFrozenParticlesRK4` kernels |
@@ -32,6 +32,7 @@ The current implementation requires:
 
 - Three-dimensional velocity fields `U`, `V`, `W` and their `UVW` vector field on the same rectilinear A-grid, with one-dimensional, increasing longitude, latitude and depth coordinates.
 - ⚠️ **A static binary mask defined at the velocity-grid nodes: `1` for wet and `0` for non-wet, without missing values** (e.g. the `mask` variable provided by Copernicus Marine datasets). You can look at the [Copernicus Marine Service mask-loading tutorial](tutorials/load_mask_copernicus_marine.md).
+- A particle class containing the supplied boolean `FreezeFlag` variable.
 - Forward integration with a positive, finite timestep.
 
 The mask must be an `xarray.DataArray` with dimensions named `depth`, `latitude` and `longitude`. Its coordinates must match `fieldset.U.grid` exactly, including any domain subset or buffer. A two-dimensional seabed-depth map or a mask containing one value per interpolation cell cannot be used in its place.
@@ -44,11 +45,30 @@ fieldset.add_context("mask", mask)
 
 Here, `mask` is the DataArray loaded from your model data; for example, `bathymetry["mask"]`. The detector checks it and builds the cell classification automatically on its first call. Keep the mask and grid unchanged afterwards.
 
+Before creating the `ParticleSet`, add `FreezeFlag` to the particle class used by your simulation:
+
+```python
+import parcels
+
+from src import FreezeFlag
+
+pclass = parcels.Particle.add_variable(FreezeFlag)
+pset = parcels.ParticleSet(
+    fieldset=fieldset,
+    pclass=pclass,
+    x=particle_longitudes,
+    y=particle_latitudes,
+    z=particle_depths,
+)
+```
+
+If your simulation already defines a custom particle class, call `add_variable(FreezeFlag)` on that class instead. The detector resets and updates the boolean array automatically; users should not change it during execution. The variable uses `to_write=False`, so it does not add a diagnostic column to particle output files.
+
 ## Usage
 
 **For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).**
 
-Start with your existing `fieldset` and `pset`, and add the mask as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
+Start with your existing `fieldset` and create `pset` with `FreezeFlag` as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
 
 ### RK2
 
@@ -106,6 +126,8 @@ The variable mask classifies cells by their eight corner nodes: **wet** (8/8), *
 1. **Detect.** After advection, the detector checks whether a particle starting in a mixed cell has a proposed endpoint in a 0/8 cell (dry cell). It leaves the particle's position and displacement unchanged.
 2. **Correct.** For particles flagged by the detector only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
 3. **Apply.** The handler replaces the flagged displacement only after completing the interval and checking that the endpoint, including rounding to the particle's storage precision, remains inside the grid in a cell with at least one wet node. Other particles and the simulation timestep are unchanged.
+
+`freeze_flag` is a boolean array aligned with the particle arrays, not an array of particle IDs. The detector resets it at each call and marks the particles detected in that call. The handler reads the flag without clearing it, so an optional observer placed between detector and handler can record the detections.
 
 ## Scope and limitations
 

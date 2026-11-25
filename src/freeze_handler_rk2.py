@@ -7,7 +7,7 @@ import numpy as np
 import parcels
 from parcels._core.particle import get_default_particle
 
-from .freeze_detector import NON_WET, OUTSIDE, cell_types
+from .freeze_detector import NON_WET, OUTSIDE, _freeze_flags, cell_types
 
 # Numerical work limits, not accuracy tolerances or physical boundary rules.
 MAX_HALVINGS = 60
@@ -29,7 +29,7 @@ def FreezeHandler(particles, fieldset):
     If correction is exhausted, warn and retain the complete original step.
     No boundary recovery or particle deletion is imposed on the simulation.
     """
-    selected = fieldset.freeze_flagged_indices
+    selected = np.flatnonzero(_freeze_flags(particles))
     if not selected.size:
         return
 
