@@ -16,11 +16,11 @@ src/
     handle_frozen_particles.py
 ```
 
-## Provide the mask
+## Provide the mask field
 
-In the examples below, `mask` is your already loaded static nodal mask: an `xarray.DataArray` with `1` for wet nodes and `0` for non-wet nodes, aligned exactly with the velocity grid. For the Copernicus Marine product used in our examples, follow the [mask-loading tutorial](load_mask_copernicus_marine.md).
+Construct the `FieldSet` with a static scalar `parcels.Field` named `mask`: `1` for wet nodes and `0` for non-wet nodes, aligned exactly with the velocity grid. The same `fieldset` must contain `U`, `V`, `W`, `UVW` and `mask` before you create `pset`.
 
-Attach the mask to the same `fieldset` used by `pset`. Call `fieldset.add_context("mask", mask)` only once: if you already did this while loading the mask, omit that line from the example.
+The mask is grid data, so do not add it with `fieldset.add_context()`. Include the source mask in the same field-construction step as the velocities. For the Copernicus Marine product used in our example, follow the [mask-loading tutorial](load_mask_copernicus_marine.md). If your `FieldSet` is already built without the mask, rebuild it with the mask included before creating the `ParticleSet`.
 
 ## Add the particle flag
 
@@ -54,8 +54,6 @@ import parcels
 
 from src import HandleFrozenParticlesRK2
 
-fieldset.add_context("mask", mask)
-
 pset.execute(
     kernels=[parcels.kernels.AdvectionRK2_3D, HandleFrozenParticlesRK2],
     runtime=runtime,
@@ -69,8 +67,6 @@ pset.execute(
 import parcels
 
 from src import HandleFrozenParticlesRK4
-
-fieldset.add_context("mask", mask)
 
 pset.execute(
     kernels=[parcels.kernels.AdvectionRK4_3D, HandleFrozenParticlesRK4],
@@ -92,8 +88,6 @@ import parcels
 from src import FreezeDetector
 from src.freeze_handler_rk2 import FreezeHandler
 
-fieldset.add_context("mask", mask)
-
 pset.execute(
     kernels=[
         parcels.kernels.AdvectionRK2_3D,
@@ -112,8 +106,6 @@ import parcels
 
 from src import FreezeDetector
 from src.freeze_handler_rk4 import FreezeHandler
-
-fieldset.add_context("mask", mask)
 
 pset.execute(
     kernels=[

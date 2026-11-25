@@ -35,17 +35,10 @@ def setup(rk, x=(1.8,), y=None, z=None):
     )
     ds["V"].data[:] = 0.0
     ds["W"] = ds["V"].copy(deep=True)
-    fs = parcels.FieldSet.from_sgrid_conventions(ds, mesh=FlatMesh())
     mask = np.ones((4, 4, 4), dtype=np.uint8)
     mask[:, :, 2:] = 0
-    fs.add_context(
-        "mask",
-        xr.DataArray(
-            mask,
-            dims=("depth", "latitude", "longitude"),
-            coords={"depth": fs.U.grid.depth, "latitude": fs.U.grid.lat, "longitude": fs.U.grid.lon},
-        ),
-    )
+    ds["mask"] = xr.DataArray(mask, dims=("depth", "YG", "XG"))
+    fs = parcels.FieldSet.from_sgrid_conventions(ds, mesh=FlatMesh())
     p = parcels.ParticleSet(
         fs,
         pclass=get_default_particle(np.float64).add_variable(detector.FreezeFlag),
@@ -57,6 +50,87 @@ def setup(rk, x=(1.8,), y=None, z=None):
     p.dt[:] = 1.0
     p.dx[:] = 0.3
     return detector, handler, fs, p
+
+
+@pytest.mark.parametrize("rk", [2, 4])
+def test_static_mask_is_field_on_velocity_grid_and_preserves_cell_types(rk):
+    detector, _, fs, p = setup(rk)
+    assert isinstance(fs.mask, parcels.Field)
+    assert fs.mask.grid is fs.U.grid
+    assert fs.mask.data.dims == ("mockT", "depth", "YG", "XG")
+    assert fs.mask.data.shape == (1, 4, 4, 4)
+    assert fs.mask.time_interval is None
+    assert fs.U.time_interval is not None
+
+    fs.to_windowed_arrays()
+    detector.FreezeDetector(p, fs)
+    expected = np.full((4, 3, 3), 255, dtype=np.uint8)
+    expected[:3, :, 0] = detector.WET
+    expected[:3, :, 1] = detector.MIXED
+    expected[:3, :, 2] = detector.NON_WET
+    np.testing.assert_array_equal(fs.freeze_cell_type, expected.ravel())
+    np.testing.assert_array_equal(
+        detector.cell_types(fs, [0.5, 1.5, 2.5], [0.5] * 3, [0.5] * 3),
+        [detector.WET, detector.MIXED, detector.NON_WET],
+    )
+
+
+def test_detector_requires_mask_field():
+    detector, _, fs, p = setup(2)
+    del fs._fields["mask"]
+    with pytest.raises(AttributeError, match="FieldSet.*parcels.Field.*mask"):
+        detector.FreezeDetector(p, fs)
+
+
+def test_detector_rejects_mask_stored_as_context():
+    detector, _, fs, p = setup(2)
+    mask = fs.mask.data.isel(mockT=0).rename({"YG": "latitude", "XG": "longitude"})
+    del fs._fields["mask"]
+    fs.add_context("mask", mask)
+    with pytest.raises(TypeError, match="mask.*parcels.Field"):
+        detector.FreezeDetector(p, fs)
+
+
+def test_detector_rejects_dynamic_mask_field():
+    detector, _, fs, p = setup(2)
+    dynamic_mask = fs.U.data.copy(data=np.ones_like(fs.U.data, dtype=np.uint8)).rename("mask")
+    dynamic_dataset = fs.U.model.data.drop_vars("mask").drop_dims("mockT").assign(mask=dynamic_mask)
+    dynamic_fieldset = parcels.FieldSet.from_sgrid_conventions(
+        dynamic_dataset, mesh=FlatMesh()
+    )
+    fs._fields["mask"] = dynamic_fieldset.mask
+    with pytest.raises(ValueError, match="static.*one time level"):
+        detector.FreezeDetector(p, fs)
+
+
+def test_detector_rejects_incompatible_mask_grid():
+    detector, _, fs, p = setup(2)
+    _, _, other_fs, _ = setup(2)
+    other_fs.mask.grid.lon[:] += 0.25
+    fs._fields["mask"] = other_fs.mask
+    with pytest.raises(ValueError, match="mask grid.*velocity grid"):
+        detector.FreezeDetector(p, fs)
+
+
+def test_detector_rejects_wrong_mask_shape(monkeypatch):
+    detector, _, fs, p = setup(2)
+    field_type = type(fs.mask)
+    original = field_type.data
+
+    def shortened_data(field):
+        data = original.fget(field)
+        return data[:, :-1] if field.name == "mask" else data
+
+    monkeypatch.setattr(field_type, "data", property(shortened_data))
+    with pytest.raises(ValueError, match="mask data shape"):
+        detector.FreezeDetector(p, fs)
+
+
+def test_detector_rejects_nonbinary_mask_field():
+    detector, _, fs, p = setup(2)
+    fs.mask.data.values[0, 0, 0, 0] = 2
+    with pytest.raises(ValueError, match="binary"):
+        detector.FreezeDetector(p, fs)
 
 
 def test_freeze_flag_declaration_is_boolean_internal_state():

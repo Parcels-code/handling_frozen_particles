@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import numpy as np
 import pyarrow.parquet as pq
 import pytest
+import xarray as xr
 from test_boundary_handling import setup
 
 import parcels
@@ -21,7 +22,7 @@ def example():
     """Load the notebook definitions without opening data or running its simulation."""
     path = Path(__file__).resolve().parents[1] / "examples" / "simulation_rk4.ipynb"
     notebook = json.loads(path.read_text())
-    names = {"RecordDetectorEvents", "RecordedParticleFile"}
+    names = {"prepare_nodal_mask", "RecordDetectorEvents", "RecordedParticleFile"}
     definitions = []
     for cell in notebook["cells"]:
         if cell["cell_type"] == "code":
@@ -37,6 +38,41 @@ def example():
     linecache.cache[filename] = (len(source), None, source.splitlines(keepends=True), filename)
     exec(compile(source, filename, "exec"), namespace)
     return SimpleNamespace(**{name: namespace[name] for name in names})
+
+
+def test_mask_preparation_requires_exact_finite_binary_nodes(example):
+    coordinates = {
+        "depth": [0.0, 10.0],
+        "latitude": [30.0, 31.0],
+        "longitude": [125.0, 126.0],
+    }
+    velocity = xr.DataArray(
+        np.ones((1, 2, 2, 2)),
+        dims=("time", "depth", "latitude", "longitude"),
+        coords={"time": [np.datetime64("2025-01-01")], **coordinates},
+    )
+    mask = xr.DataArray(
+        np.ones((2, 2, 2), dtype=np.uint8),
+        dims=("depth", "latitude", "longitude"),
+        coords=coordinates,
+    )
+    prepared = example.prepare_nodal_mask(mask, velocity)
+    assert prepared.dims == ("depth", "latitude", "longitude")
+    np.testing.assert_array_equal(prepared.values, mask.values)
+
+    with pytest.raises(ValueError, match="missing values"):
+        example.prepare_nodal_mask(mask.astype(float).where(mask.depth != 10.0), velocity)
+    with pytest.raises(ValueError, match="binary"):
+        example.prepare_nodal_mask(mask.where(mask.longitude != 126.0, 2), velocity)
+    with pytest.raises(ValueError, match="coordinates.*velocity grid"):
+        example.prepare_nodal_mask(mask.assign_coords(longitude=[125.0, 127.0]), velocity)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        example.prepare_nodal_mask(
+            mask.assign_coords(latitude=[31.0, 30.0]),
+            velocity.assign_coords(latitude=[31.0, 30.0]),
+        )
+    with pytest.raises(ValueError, match="dimensions"):
+        example.prepare_nodal_mask(mask.isel(depth=0), velocity)
 
 
 def test_observer_records_stable_ids_and_start_positions_without_mutation(example):

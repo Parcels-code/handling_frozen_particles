@@ -25,10 +25,10 @@ def precision_case(rk, axis="x", dtype=np.float32, displacement_dtype=None):
         else -6.0 * spatial.reshape(shape)
     )
     getattr(fs, {"x": "U", "y": "V", "z": "W"}[axis]).data[:] = velocity
-    fs.mask.values[:] = 1
+    fs.mask.data.values[:] = 1
     dry = [slice(None)] * 3
     dry[dimension - 1] = slice(0, 2)
-    fs.mask.values[tuple(dry)] = 0
+    fs.mask.data.values[(0, *dry)] = 0
     pclass = get_default_particle(dtype)
     if displacement_dtype is not None:
         for variable in pclass.variables:

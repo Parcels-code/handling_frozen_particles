@@ -24,9 +24,9 @@ Keep the complete `src/` directory, including `__init__.py`, next to your simula
 
 ## Requirements
 
-The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration installs Parcels **4.0.3 or newer** from conda-forge; `pixi.lock` records the exact resolved package versions. The kernel tests were last verified on 24 November 2026 with Python **3.14.7** and Parcels **4.0.3**.
+The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration installs Parcels **4.0.3 or newer** from conda-forge; `pixi.lock` records the exact resolved package versions. The kernel tests were last verified on 25 November 2026 with Python **3.14.7** and Parcels **4.0.3**.
 
-### Field and timestep requirements
+### Required inputs and 2 setup steps
 
 The current implementation requires:
 
@@ -35,15 +35,22 @@ The current implementation requires:
 - A particle class containing the supplied boolean `FreezeFlag` variable.
 - Forward integration with a positive, finite timestep.
 
-The mask must be an `xarray.DataArray` with dimensions named `depth`, `latitude` and `longitude`. Its coordinates must match `fieldset.U.grid` exactly, including any domain subset or buffer. A two-dimensional seabed-depth map or a mask containing one value per interpolation cell cannot be used in its place.
+Apart from adding the appropriate detector and handler to `pset.execute()`, integrating the kernels requires only the following two setup steps.
 
-Make this array available as `fieldset.mask` before executing the kernels:
+#### 1️⃣ Add `mask` when constructing the `FieldSet`
+
+Before constructing the `FieldSet`, validate the source mask and include it as a scalar field named `mask` on the velocity grid. With Copernicus Marine data, pass the mask in the same SGRID conversion as the velocity components:
 
 ```python
-fieldset.add_context("mask", mask)
+sgrid = parcels.convert.copernicusmarine_to_sgrid(
+    fields={"U": uo, "V": vo, "W": wo, "mask": mask}
+)
+fieldset = parcels.FieldSet.from_sgrid_conventions(sgrid)
 ```
 
-Here, `mask` is the DataArray loaded from your model data; for example, `bathymetry["mask"]`. The detector checks it and builds the cell classification automatically on its first call. Keep the mask and grid unchanged afterwards.
+Here, `mask` is the three-dimensional nodal `xarray.DataArray` loaded from the model data; `uo`, `vo` and `wo` are the velocity DataArrays. The conversion creates `fieldset.mask` as a static `parcels.Field` sharing the velocity grid. Its depth, latitude and longitude coordinates must match those of the velocity fields exactly, including any domain subset or buffer. A two-dimensional seabed-depth map or a mask containing one value per interpolation cell cannot be used in its place. The detector checks the field and builds the cell classification automatically on its first call. Keep the mask and grid unchanged afterwards.
+
+#### 2️⃣ Add `FreezeFlag` before creating the `ParticleSet`
 
 Before creating the `ParticleSet`, add `FreezeFlag` to the particle class used by your simulation:
 

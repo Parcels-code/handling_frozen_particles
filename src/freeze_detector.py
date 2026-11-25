@@ -20,6 +20,40 @@ def _freeze_flags(particles):
         ) from error
 
 
+def _mask_values(fieldset, velocity_grid):
+    """Return static nodal mask data in Z-Y-X order from its Parcels Field."""
+    try:
+        mask_field = fieldset.mask
+    except AttributeError as error:
+        raise AttributeError("FieldSet must contain a parcels.Field named 'mask'") from error
+    if not isinstance(mask_field, parcels.Field):
+        raise TypeError("fieldset.mask must be a parcels.Field")
+
+    mask_grid = mask_field.grid
+    if mask_grid is not velocity_grid and (
+        mask_grid.axes != velocity_grid.axes
+        or not np.array_equal(mask_grid.depth, velocity_grid.depth)
+        or not np.array_equal(mask_grid.lat, velocity_grid.lat)
+        or not np.array_equal(mask_grid.lon, velocity_grid.lon)
+    ):
+        raise ValueError("mask grid differs from the velocity grid")
+
+    data = mask_field.data
+    shape = np.shape(data)
+    if len(shape) != 4 or shape[0] != 1 or mask_field.time_interval is not None:
+        raise ValueError("mask must be static and contain exactly one time level")
+    expected_shape = (len(velocity_grid.depth), len(velocity_grid.lat), len(velocity_grid.lon))
+    if shape[1:] != expected_shape:
+        raise ValueError(f"mask data shape {shape[1:]} differs from velocity-grid nodes {expected_shape}")
+
+    values = np.asarray(data)[0]
+    if not np.all(np.isfinite(values)):
+        raise ValueError("Static mask must not contain missing or non-finite values")
+    if not np.all((values == 0) | (values == 1)):
+        raise ValueError("Static mask must be binary (0/1)")
+    return values.astype(np.uint8, copy=False)
+
+
 def cell_types(fieldset, x, y, z):
     """Classify endpoints; OUTSIDE is separate from the non-wet cell category."""
     x, y, z = (np.atleast_1d(value) for value in (x, y, z))
@@ -49,8 +83,8 @@ def FreezeDetector(particles, fieldset):
 
     Requires the particle class to contain ``FreezeFlag``. The flag is reset
     for the received particle view at the beginning of every call.
-    Requires fieldset.mask: a static xarray.DataArray with depth, latitude and
-    longitude coordinates matching the velocity grid; 1 = wet, 0 = non-wet.
+    Requires fieldset.mask: a static parcels.Field on the velocity grid;
+    1 = wet, 0 = non-wet at the grid nodes.
     The cell classification is built on first use and retained in the FieldSet.
     Keep the mask and grid unchanged for the lifetime of this classification.
     Grid exits and existing particle errors are left to the simulation.
@@ -60,14 +94,7 @@ def FreezeDetector(particles, fieldset):
 
     grid = fieldset.U.grid
     if not hasattr(fieldset, "freeze_cell_type"):
-        mask = fieldset.mask.transpose("depth", "latitude", "longitude")
-        for coordinate, values in (("depth", grid.depth), ("latitude", grid.lat), ("longitude", grid.lon)):
-            if not np.array_equal(mask[coordinate].values, values):
-                raise ValueError(f"Static mask coordinate {coordinate!r} differs from the velocity grid")
-        values = np.asarray(mask.values)
-        if not np.all((values == 0) | (values == 1)):
-            raise ValueError("Static mask must be binary (0/1) without missing values")
-        mask = values.astype(np.uint8)
+        mask = _mask_values(fieldset, grid)
 
         # Sum the eight corner-node mask values for each cell.
         wet_count = (
