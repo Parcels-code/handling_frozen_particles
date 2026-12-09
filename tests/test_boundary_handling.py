@@ -64,10 +64,10 @@ def test_static_mask_is_field_on_velocity_grid_and_preserves_cell_types(rk):
 
     fs.to_windowed_arrays()
     detector.FreezeDetector(p, fs)
-    expected = np.full((4, 3, 3), 255, dtype=np.uint8)
-    expected[:3, :, 0] = detector.WET
-    expected[:3, :, 1] = detector.MIXED
-    expected[:3, :, 2] = detector.NON_WET
+    expected = np.full((3, 3, 3), 255, dtype=np.uint8)
+    expected[:, :, 0] = detector.WET
+    expected[:, :, 1] = detector.MIXED
+    expected[:, :, 2] = detector.NON_WET
     np.testing.assert_array_equal(fs.freeze_cell_type, expected.ravel())
     np.testing.assert_array_equal(
         detector.cell_types(fs, [0.5, 1.5, 2.5], [0.5] * 3, [0.5] * 3),

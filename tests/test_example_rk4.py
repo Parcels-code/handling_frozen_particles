@@ -144,7 +144,8 @@ def test_last_particle_deletion_keeps_real_output_times_and_events(example, tmp_
         )
     assert output.frame_times == [0.0, 1.0, 2.0]
     with pq.ParquetFile(path) as pf:
-        assert [pf.metadata.row_group(i).num_rows for i in range(3)] == [1, 0, 0]
+        assert pf.num_row_groups == 1
+        assert pf.metadata.row_group(0).num_rows == 1
     rows = list(csv.reader(io.StringIO(fs.detector_event_stream.getvalue())))
     assert len(rows) == 1
     assert [float(value) for value in rows[0][1:]] == [0.0, 1.8, 0.5, 0.5]
