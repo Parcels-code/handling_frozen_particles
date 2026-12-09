@@ -10,13 +10,13 @@ FreezeFlag = parcels.Variable("freeze_flag", dtype=np.bool_, initial=False, to_w
 
 
 def _freeze_flags(particles):
-    """Return per-particle freeze flags or explain the required particle setup."""
+    """Return per-particle freeze flags or explain the required kernel order."""
     try:
         return particles.freeze_flag
     except (AttributeError, KeyError) as error:
         raise AttributeError(
-            "Particle class must define the 'freeze_flag' Variable before creating "
-            "the ParticleSet; add it with pclass.add_variable(FreezeFlag)"
+            "FreezeHandler requires FreezeDetector to run first so it can add "
+            "the 'freeze_flag' Variable to the ParticleSet"
         ) from error
 
 
@@ -81,15 +81,19 @@ def cell_types(fieldset, x, y, z):
 def FreezeDetector(particles, fieldset):
     """Flag proposed mixed-to-non-wet entries without altering the trajectory.
 
-    Requires the particle class to contain ``FreezeFlag``. The flag is reset
-    for the received particle view at the beginning of every call.
+    ``FreezeFlag`` is added to the ParticleSet on first use and reset for the
+    received particle view at the beginning of every call.
     Requires fieldset.mask: a static parcels.Field on the velocity grid;
     1 = wet, 0 = non-wet at the grid nodes.
     The cell classification is built on first use and retained in the FieldSet.
     Keep the mask and grid unchanged for the lifetime of this classification.
     Grid exits and existing particle errors are left to the simulation.
     """
-    freeze_flag = _freeze_flags(particles)
+    try:
+        freeze_flag = particles.freeze_flag
+    except (AttributeError, KeyError):
+        particles.add_variable(FreezeFlag)
+        freeze_flag = particles.freeze_flag
     freeze_flag[:] = False
 
     grid = fieldset.U.grid

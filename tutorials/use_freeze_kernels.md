@@ -1,6 +1,6 @@
 # Use the freeze detector and handlers in your simulation
 
-Start with a working Parcels v4 simulation containing your velocity `fieldset`, the particle class and initialization data used to create `pset`, and your chosen `runtime` and positive `dt`. Check the [supported grids and requirements](../README.md#requirements) before using these kernels.
+Start with a working Parcels v4 simulation containing your velocity `fieldset`, the initialization data used to create `pset`, and your chosen `runtime` and positive `dt`. Check the [supported grids and requirements](../README.md#requirements) before using these kernels.
 
 ## Make the modules available
 
@@ -22,26 +22,9 @@ Construct the `FieldSet` with a static scalar `parcels.Field` named `mask`: `1` 
 
 The mask is grid data, so do not add it with `fieldset.add_context()`. Include the source mask in the same field-construction step as the velocities. For the Copernicus Marine product used in our example, follow the [mask-loading tutorial](load_mask_copernicus_marine.md). If your `FieldSet` is already built without the mask, rebuild it with the mask included before creating the `ParticleSet`.
 
-## Add the particle flag
+## Internal particle flag
 
-Before creating the `ParticleSet`, add the supplied `FreezeFlag` declaration to the particle class used by your simulation:
-
-```python
-import parcels
-
-from src import FreezeFlag
-
-pclass = parcels.Particle.add_variable(FreezeFlag)
-pset = parcels.ParticleSet(
-    fieldset=fieldset,
-    pclass=pclass,
-    x=particle_longitudes,
-    y=particle_latitudes,
-    z=particle_depths,
-)
-```
-
-If you already use a custom particle class, call `add_variable(FreezeFlag)` on that class instead of `parcels.Particle`. Do this before creating `pset`; an existing `ParticleSet` cannot acquire a new `Particle.Variable`. The detector resets and updates `particles.freeze_flag` automatically, and the handler reads it to select particles for correction. Users should not modify it during execution. Because `FreezeFlag` has `to_write=False`, it is not added to particle output files.
+No particle-class change is required. On its first call, `FreezeDetector` adds the internal boolean `freeze_flag` variable directly to the `ParticleSet`. The detector resets and updates this array automatically, and the handler reads it to select particles for correction. Users should not modify it during execution. Because the variable uses `to_write=False`, it is not added to particle output files.
 
 ## Combined kernels
 
@@ -127,7 +110,7 @@ Their contributions are not corrected by the freeze handler and can still move a
 
 ## What happens during execution
 
-The detector prepares the cell classification on its first call and reuses it afterwards.
+On its first call, the detector adds `freeze_flag`, prepares the cell classification and then reuses both afterwards.
 Only particles flagged by the detector are passed to correction (handler).
 The per-particle `freeze_flag` array is boolean and aligned with the particle arrays; it does not contain particle IDs. An observer placed after the detector and before the handler can read it with `np.flatnonzero(particles.freeze_flag)`.
 If correction exhausts its work limits or cannot produce a valid endpoint in the particle's storage precision, the handler emits a `RuntimeWarning` identifying the particle and retains its original displacement (so, it will end in a dry cell, becoming a frozen particle). See the [scope and limitations](../README.md#scope-and-limitations).

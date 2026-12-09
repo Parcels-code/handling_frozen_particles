@@ -83,4 +83,4 @@ An exact [`.sel()`](https://docs.xarray.dev/en/stable/generated/xarray.DataArray
 
 A two-dimensional bathymetry field such as `deptho` is not a substitute. Neither is a mask with one value per cell: the detector requires values at the velocity-grid nodes.
 
-Once the `FieldSet` contains the mask field, add `FreezeFlag` to the particle class and use **advection → detector → handler** as shown in the [main README](../README.md). No separate detector-preparation call is required.
+Once the `FieldSet` contains the mask field, use **advection → detector → handler** as shown in the [main README](../README.md). No custom particle variable or separate detector-preparation call is required.

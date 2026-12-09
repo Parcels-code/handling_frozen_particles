@@ -51,7 +51,7 @@ pixi run --locked test
 
 Then select `.pixi/envs/default/bin/python` as the notebook kernel. Tests use small synthetic fields and do not require Copernicus credentials or ocean-data downloads.
 
-The manifest requires Parcels **4.0.3 or newer** from conda-forge; the lock file records the exact resolved package versions. Normal runs retain those locked versions. To update Parcels deliberately and check the kernels:
+The manifest requires Parcels **4.0.4 or newer** from conda-forge; the lock file records the exact resolved package versions. Normal runs retain those locked versions. To update Parcels deliberately and check the kernels:
 
 ```bash
 pixi update --environment default parcels

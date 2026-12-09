@@ -24,7 +24,7 @@ A single **FreezeDetector** is shared by **RK2** and **RK4**. Separate handlers 
 
 | File | Purpose |
 | --- | --- |
-| `src/freeze_detector.py` | Common `FreezeDetector`, reusable `FreezeFlag` declaration and cell classification |
+| `src/freeze_detector.py` | Common `FreezeDetector`, automatic internal `FreezeFlag` management and cell classification |
 | `src/freeze_handler_rk2.py` | `FreezeHandler` for `AdvectionRK2_3D` |
 | `src/freeze_handler_rk4.py` | `FreezeHandler` for `AdvectionRK4_3D` |
 | `src/handle_frozen_particles.py` | Combined `HandleFrozenParticlesRK2` and `HandleFrozenParticlesRK4` kernels |
@@ -33,20 +33,19 @@ Keep the complete `src/` directory, including `__init__.py`, next to your simula
 
 ## Requirements
 
-The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration installs Parcels **4.0.3 or newer** from conda-forge; `pixi.lock` records the exact resolved package versions. The kernel tests were last verified on 25 November 2026 with Python **3.14.7** and Parcels **4.0.3**.
+The kernels use the vectorized **Parcels v4** API, with NumPy and xarray. The Pixi configuration installs Parcels **4.0.4 or newer** from conda-forge; `pixi.lock` records the exact resolved package versions. The kernel tests were last verified on 9 December 2026 with Python **3.14.7** and Parcels **4.0.4**.
 
-### Required inputs and 2 setup steps
+### Required inputs and setup
 
 The current implementation requires:
 
 - Three-dimensional velocity fields `U`, `V`, `W` and their `UVW` vector field on the same rectilinear A-grid, with one-dimensional, increasing longitude, latitude and depth coordinates.
 - ⚠️ **A static binary mask defined at the velocity-grid nodes: `1` for wet and `0` for non-wet, without missing values** (e.g. the `mask` variable provided by Copernicus Marine datasets). You can look at the [Copernicus Marine Service mask-loading tutorial](tutorials/load_mask_copernicus_marine.md).
-- A particle class containing the supplied boolean `FreezeFlag` variable.
 - Forward integration with a positive, finite timestep.
 
-Apart from adding the appropriate detector and handler to `pset.execute()`, integrating the kernels requires only the following two setup steps.
+Apart from adding the appropriate detector and handler to `pset.execute()`, integrating the kernels requires only that the mask be included when constructing the `FieldSet`.
 
-#### 1️⃣ Add `mask` when constructing the `FieldSet`
+#### ⚠️ Add `mask` when constructing the `FieldSet`
 
 Before constructing the `FieldSet`, validate the source mask and include it as a scalar field named `mask` on the velocity grid. With Copernicus Marine data, pass the mask in the same SGRID conversion as the velocity components:
 
@@ -59,32 +58,13 @@ fieldset = parcels.FieldSet.from_sgrid_conventions(sgrid)
 
 Here, `mask` is the three-dimensional nodal `xarray.DataArray` loaded from the model data; `uo`, `vo` and `wo` are the velocity DataArrays. The conversion creates `fieldset.mask` as a static `parcels.Field` sharing the velocity grid. Its depth, latitude and longitude coordinates must match those of the velocity fields exactly, including any domain subset or buffer. A two-dimensional seabed-depth map or a mask containing one value per interpolation cell cannot be used in its place. The detector checks the field and builds the cell classification automatically on its first call. Keep the mask and grid unchanged afterwards.
 
-#### 2️⃣ Add `FreezeFlag` before creating the `ParticleSet`
-
-Before creating the `ParticleSet`, add `FreezeFlag` to the particle class used by your simulation:
-
-```python
-import parcels
-
-from src import FreezeFlag
-
-pclass = parcels.Particle.add_variable(FreezeFlag)
-pset = parcels.ParticleSet(
-    fieldset=fieldset,
-    pclass=pclass,
-    x=particle_longitudes,
-    y=particle_latitudes,
-    z=particle_depths,
-)
-```
-
-If your simulation already defines a custom particle class, call `add_variable(FreezeFlag)` on that class instead. The detector resets and updates the boolean array automatically; users should not change it during execution. The variable uses `to_write=False`, so it does not add a diagnostic column to particle output files.
+No particle-class change is required. On its first call, `FreezeDetector` adds the internal boolean `freeze_flag` variable directly to the `ParticleSet`. The variable uses `to_write=False`, so it does not add a diagnostic column to particle output files.
 
 ## Usage
 
 **For module placement, mask setup and integration into an existing simulation, see [Use the freeze detector and handlers](tutorials/use_freeze_kernels.md).**
 
-Start with your existing `fieldset` and create `pset` with `FreezeFlag` as shown above. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
+Start with your existing `fieldset` and `pset`. Choose **one** of the following combinations, using your simulation's `runtime` and `dt`. Each combined kernel calls the detector first, then the matching handler. It does not replace the advection kernel. Field loading and particle creation follow the [Parcels user guide](https://docs.parcels-code.org/en/latest/user_guide/index.html).
 
 ### RK2
 
@@ -143,7 +123,7 @@ The variable mask classifies cells by their eight corner nodes: **wet** (8/8), *
 2. **Correct.** For particles flagged by the detector only, the handler retries the same time interval with the matching native RK integrator, starting with half the original timestep. Rejected trials are halved again; accepted substeps advance a temporary particle until the original interval is complete.
 3. **Apply.** The handler replaces the flagged displacement only after completing the interval and checking that the endpoint, including rounding to the particle's storage precision, remains inside the grid in a cell with at least one wet node. Other particles and the simulation timestep are unchanged.
 
-`freeze_flag` is a boolean array aligned with the particle arrays, not an array of particle IDs. The detector resets it at each call and marks the particles detected in that call. The handler reads the flag without clearing it, so an optional observer placed between detector and handler can record the detections.
+`freeze_flag` is an internal boolean array aligned with the particle arrays, not an array of particle IDs. The detector adds it to the `ParticleSet` on first use, resets it at each call and marks the particles detected in that call. The handler reads the flag without clearing it, so an optional observer placed between detector and handler can record the detections. Users should not modify it during execution.
 
 ## Scope and limitations
 
@@ -163,7 +143,7 @@ From the repository root, run the tests with Parcels, NumPy, xarray and `pytest`
 python -m pytest tests/ -q
 ```
 
-The tests use small synthetic fields and require no Copernicus credentials or data downloads. `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, grid exits, correction failure and particle-storage precision for RK2 and RK4. `tests/test_combined_kernels.py` checks that combined and separate execution agree, including failed corrections. `tests/test_example_rk4.py` checks the notebook's event recording and output times without running the ocean simulation.
+The tests use small synthetic fields and require no Copernicus credentials or data downloads. `tests/test_boundary_handling.py` and `tests/test_particle_precision.py` cover detection, automatic flag creation, grid exits, correction failure and particle-storage precision for RK2 and RK4. `tests/test_combined_kernels.py` checks that combined and separate execution agree without prior flag setup, including failed corrections. `tests/test_example_rk4.py` checks the notebook's event recording and output times without running the ocean simulation.
 
 ## Ocean simulation example
 

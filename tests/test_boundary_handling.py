@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 pytestmark = pytest.mark.filterwarnings("ignore::parcels._core.warnings.FieldEvalWarning")
 
 
-def setup(rk, x=(1.8,), y=None, z=None):
+def setup(rk, x=(1.8,), y=None, z=None, add_freeze_flag=True):
     detector = importlib.import_module("src.freeze_detector")
     handler = importlib.import_module(f"src.freeze_handler_rk{rk}")
     ds = simple_UV_dataset(n_times=2, nz=4, ny=4, nx=4, maxdepth=3.0, mesh_str="flat")
@@ -39,9 +39,12 @@ def setup(rk, x=(1.8,), y=None, z=None):
     mask[:, :, 2:] = 0
     ds["mask"] = xr.DataArray(mask, dims=("depth", "YG", "XG"))
     fs = parcels.FieldSet.from_sgrid_conventions(ds, mesh=FlatMesh())
+    pclass = get_default_particle(np.float64)
+    if add_freeze_flag:
+        pclass = pclass.add_variable(detector.FreezeFlag)
     p = parcels.ParticleSet(
         fs,
-        pclass=get_default_particle(np.float64).add_variable(detector.FreezeFlag),
+        pclass=pclass,
         x=x,
         y=np.full(len(x), 0.5) if y is None else y,
         z=np.full(len(x), 0.5) if z is None else z,
@@ -146,7 +149,7 @@ def test_freeze_flag_declaration_is_boolean_internal_state():
         pclass.add_variable(variable)
 
 
-def test_detector_requires_freeze_flag_variable():
+def test_detector_adds_freeze_flag_variable():
     detector, _, fs, p = setup(2)
     particles = parcels.ParticleSet(
         fs,
@@ -156,8 +159,11 @@ def test_detector_requires_freeze_flag_variable():
         z=p.z.copy(),
         t=np.datetime64("2000-01-01"),
     )
-    with pytest.raises(AttributeError, match="freeze_flag.*before creating the ParticleSet"):
-        detector.FreezeDetector(particles, fs)
+    particles.dx[:] = p.dx
+
+    detector.FreezeDetector(particles[np.ones(len(particles), dtype=bool)], fs)
+
+    np.testing.assert_array_equal(particles.freeze_flag, [True])
 
 
 @pytest.mark.parametrize("rk", [2, 4])

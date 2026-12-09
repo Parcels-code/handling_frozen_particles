@@ -26,7 +26,10 @@ def test_combined_matches_separate_kernels(rk, case, monkeypatch):
 
     runs = []
     for use_combined in (False, True):
-        detector, handler, fieldset, particles = setup(rk, x=[1.8, 1.8], z=[0.5, 2.5])
+        detector, handler, fieldset, particles = setup(
+            rk, x=[1.8, 1.8], z=[0.5, 2.5], add_freeze_flag=False
+        )
+        assert "freeze_flag" not in particles._data
         particles.dx[:] = 0.0
         # One particle stays still while the other needs correction.
         fieldset.U.data[:, :2, :, :] = 0.0
@@ -43,6 +46,7 @@ def test_combined_matches_separate_kernels(rk, case, monkeypatch):
             warnings.simplefilter("always")
             particles.execute(kernels + [record], runtime=2.0, dt=1.0, verbose_progress=False)
 
+        assert "freeze_flag" in particles._data
         assert len(steps) == 2
         np.testing.assert_array_equal(steps[0]["flagged"], [] if case == "unchanged" else [1])
         np.testing.assert_array_equal(particles.x[0], 1.8)
