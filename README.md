@@ -2,7 +2,7 @@
 
 Parcels kernels for detecting and correcting numerical steps that would place a particle in a non-wet cell, during advection steps near the seabed or a coastline.
 
-###How can interactions with dry boundaries cause particles to become numerically frozen?
+### How can interactions with dry boundaries cause particles to become numerically frozen?
 
 Several Copernicus Marine products provide velocity fields on three-dimensional A-grids, with missing velocity values (NaNs) at non-wet (dry) nodes. To enable velocity interpolation in marine boundary cells, Parcels replaces these NaNs with zeros. This results in a zero interpolated velocity inside dry cells (cells whose eight corner nodes are non-wet). A particle whose integration-step endpoint falls within a dry cell remains indefinitely frozen under advection. This should not normally happen, but in certain complex geometries, and particularly when boundary corrections to the velocity field (such as partial or free slip) are applied, RK advection kernels can produce endpoints in dry cells, causing a frozen particle.
 
